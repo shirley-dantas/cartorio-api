@@ -430,14 +430,26 @@ vez de apagado ou misturado com o resto.
 
 ### As regras de cobrança
 
-Vinte e três atos (eram vinte; o de imóveis distintos entrou em 29/09/2026, a
+Vinte e quatro atos (eram vinte; o de imóveis distintos entrou em 29/09/2026, a
 baixa de penhora/hipoteca em 10/11/2026, a cessão da meação com usufruto em
-16/11/2026), cada um com a frase dela junto (`comoElaEscreveu`), para que a
-conferência seja contra o original e não contra o que o painel entendeu.
-Compra e venda em seis variações, doação com e sem usufruto, inventário com e
-sem meação, com partilha desigual e com cessão da meação com usufruto,
-divórcio em três formas, dação, confissão, procuração, ata e escritura
-declaratória.
+16/11/2026, a compra e venda com cessão de direitos em 30/11/2026), cada um
+com a frase dela junto (`comoElaEscreveu`), para que a conferência seja contra
+o original e não contra o que o painel entendeu. Compra e venda em sete
+variações, doação com e sem usufruto, inventário com e sem meação, com
+partilha desigual e com cessão da meação com usufruto, divórcio em três
+formas, dação, confissão, procuração, ata e escritura declaratória.
+
+- **Compra e venda com cessão de direitos tem DOIS ITBIs, não um.** Caso dela
+  em 30/11/2026: a escritura reúne duas transmissões — a venda e compra
+  (valor cheio) e a cessão de direitos (os mesmos 40% de desconto da
+  novação/confissão/garantia, por ser ato secundário na mesma escritura).
+  A diferença para esses três: novação, confissão e garantia não transmitem
+  propriedade nenhuma, então não levam ITBI; a cessão de direitos transmite,
+  e leva o seu próprio ITBI, separado do ITBI da venda e compra — os dois
+  somam na conta (`compra-venda-cessao`). Só um registro, o da venda e
+  compra: é ela quem tem matrícula a registrar. (Em aberto: com os dois
+  ITBIs na mesma lista, o botão de isenção do primeiro imóvel só confere o
+  primeiro — não foi pedido ainda, mas valeria revisar se aparecer o caso.)
 
 - **A baixa de penhora, hipoteca ou outro ônus não é escritura — é só
   averbação.** Ela pediu em 10/11/2026 um orçamento separado, no mesmo card de

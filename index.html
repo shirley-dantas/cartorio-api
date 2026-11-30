@@ -11776,6 +11776,34 @@ const ORC_ATOS = [
     }
   },
   {
+    // Caso dela em 30/11/2026: a venda e compra e a cessão de direitos são DUAS
+    // transmissões, cada uma com o seu ITBI — diferente da novação/confissão/
+    // garantia dos atos acima, que não transmitem propriedade e por isso não
+    // levam ITBI nenhum. A cessão leva os 40% do ato secundário (regra dela,
+    // igual à novação); o registro é só da venda e compra, porque é ela quem
+    // tem matrícula a registrar.
+    id: 'compra-venda-cessao',
+    nome: 'Compra e venda com cessão de direitos',
+    grupo: 'Compra e venda',
+    campos: ['transacao', 'cessao'],
+    comoElaEscreveu: '1 escritura inteira sobre a venda e compra, 1 ITBI sobre a venda e compra, 1 escritura com 40% '
+                    + 'de desconto sobre a cessão, 1 ITBI sobre a cessão, 1 registro sobre a venda e compra.',
+    montar(e){
+      return {
+        escrituras: [
+          orcLinhaEscritura(e.transacao, {rot: 'Escritura de compra e venda'}),
+          orcLinhaEscritura(e.cessao, {rot: 'Cessão de direitos',
+            reducao: ORC_DESCONTO_ATO_SECUNDARIO, avisos: [ORC_AVISO_DESCONTO]})
+        ],
+        registros: [orcLinhaRegistro(e.transacao, {rot: 'Registro da aquisição'})],
+        tributos: [
+          orcLinhaTributo('itbi', e.transacao, {rot: 'ITBI sobre a venda e compra'}),
+          orcLinhaTributo('itbi', e.cessao, {rot: 'ITBI sobre a cessão'})
+        ]
+      };
+    }
+  },
+  {
     id: 'compra-venda-vagas',
     nome: 'Compra e venda com vagas individualizadas',
     grupo: 'Compra e venda',
@@ -12325,6 +12353,7 @@ function orcAto(id){ return ORC_ATOS.find(a => a.id === id) || null; }
 // de pendências sem nunca ter virado pergunta.
 const ORC_CAMPOS = {
   transacao:     {rot: 'Valor do negócio',            pergunta: 'Qual o valor do negócio?'},
+  cessao:        {rot: 'Valor da cessão',             pergunta: 'Qual o valor da cessão de direitos?'},
   garantia:      {rot: 'Valor da garantia',           pergunta: 'Qual o valor da alienação fiduciária ou da hipoteca?'},
   saldoDevedor:  {rot: 'Saldo devedor',               pergunta: 'Qual o saldo devedor condicionado na cláusula resolutiva?'},
   novacao:       {rot: 'Valor da novação',            pergunta: 'Qual o valor da novação?'},
@@ -13303,6 +13332,7 @@ function orcAdivinharAto(texto){
   if(tem('venda', 'hipotec')) return 'compra-venda-hipoteca';
   if(tem('venda', 'resolutiv')) return 'compra-venda-resolutiva';
   if(tem('venda', 'novacao') || tem('venda', 'confissao')) return 'compra-venda-novacao';
+  if(tem('venda', 'cessao')) return 'compra-venda-cessao';
   if(tem('venda', 'vaga')) return 'compra-venda-vagas';
   // "5 imóveis", "3 imoveis" — imóveis distintos, não um apartamento com
   // vagas: cada um vai ganhar escritura própria, não uma sobre o global.

@@ -265,6 +265,31 @@ ok('cinco registros, um por imóvel, cada um na sua faixa', distintos.registros.
 ok('o ITBI é sobre o valor global, não a soma dos ITBIs individuais',
    distintos.tributos[0].base === 20000000 && distintos.tributos[0].valor === 600000);
 
+console.log('\n— Compra e venda com cessão de direitos, 30/11/2026: duas transmissões, dois ITBIs —');
+// Caso dela: a venda e compra e a cessão de direitos são DUAS transmissões —
+// diferente da novação/confissão/garantia (que não transmitem propriedade e
+// por isso não levam ITBI). Cada uma leva o seu próprio ITBI; só a venda e
+// compra tem matrícula a registrar.
+const comCessao = orcCalcular({atoId: 'compra-venda-cessao',
+  valores: {transacao: 30186716, cessao: 10000000},
+  imovelMunicipio: 'São Paulo', imovelUf: 'SP', flags: {}, despesas: {taxaAdicional: false}});
+ok('duas escrituras: a venda e compra pelo valor cheio, a cessão com 40% de desconto',
+   comCessao.escrituras.length === 2);
+const escVenda = comCessao.escrituras.find(x => /venda/i.test(x.rot));
+const escCessao = comCessao.escrituras.find(x => /cessão/i.test(x.rot));
+ok('a venda e compra sai pelo valor cheio da faixa', escVenda.reducao === 0 && escVenda.base === 30186716);
+ok('a cessão sai com os 40% de desconto do ato secundário',
+   escCessao.reducao === ORC_DESCONTO_ATO_SECUNDARIO && escCessao.base === 10000000);
+ok('a cessão sai mais barata do que sairia pelo valor cheio',
+   escCessao.valor < orcLinhaEscritura(10000000).valor);
+ok('só um registro, sobre a venda e compra', comCessao.registros.length === 1 && comCessao.registros[0].base === 30186716);
+ok('dois ITBIs: um sobre a venda e compra, outro sobre a cessão — cada transmissão com o seu',
+   comCessao.tributos.length === 2
+   && comCessao.tributos.some(t => t.imposto === 'itbi' && t.base === 30186716)
+   && comCessao.tributos.some(t => t.imposto === 'itbi' && t.base === 10000000));
+ok('"venda e compra com cessão" vira o ato certo',
+   orcAdivinharAto('Compra e venda com cessão de direitos') === 'compra-venda-cessao');
+
 console.log('\n— Mais de uma matrícula em qualquer ato, não só no ato das vagas —');
 // O caso que apareceu no primeiro orçamento de verdade: uma compra e venda
 // simples com duas vagas individualizadas. A escritura e o ITBI saem do valor
