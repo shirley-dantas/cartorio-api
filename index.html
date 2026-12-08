@@ -12140,6 +12140,26 @@ const ORC_ATOS = [
     }
   },
   {
+    // Pedido dela em 08/12/2026: cessão de precatório não é bem imóvel — não
+    // transmite propriedade imobiliária (sem ITBI/ITCMD) e não tem matrícula
+    // (sem registro). Só a escritura, pelo valor cheio informado — diferente
+    // da cessão de direitos do ato de compra e venda (`compra-venda-cessao`),
+    // que é secundária a uma venda e compra e leva os 40% do ato acessório;
+    // aqui a cessão é o próprio e único negócio, cobrada cheia.
+    id: 'cessao-precatorio',
+    nome: 'Cessão de precatório',
+    grupo: 'Outros atos',
+    campos: ['cessao'],
+    comoElaEscreveu: '1 ato com valor cheio sobre o valor informado. Sem ITBI nem ITCMD — não há transmissão de '
+                    + 'bem imóvel — e sem registro — não há matrícula a registrar.',
+    montar(e){
+      return {
+        escrituras: [orcLinhaEscritura(e.cessao, {rot: 'Escritura de cessão de precatório'})],
+        registros: [], tributos: []
+      };
+    }
+  },
+  {
     id: 'procuracao',
     nome: 'Procuração',
     grupo: 'Outros atos',
@@ -13333,6 +13353,7 @@ function orcAdivinharAto(texto){
   if(tem('venda', 'resolutiv')) return 'compra-venda-resolutiva';
   if(tem('venda', 'novacao') || tem('venda', 'confissao')) return 'compra-venda-novacao';
   if(tem('venda', 'cessao')) return 'compra-venda-cessao';
+  if(t.includes('precatorio')) return 'cessao-precatorio';
   if(tem('venda', 'vaga')) return 'compra-venda-vagas';
   // "5 imóveis", "3 imoveis" — imóveis distintos, não um apartamento com
   // vagas: cada um vai ganhar escritura própria, não uma sobre o global.

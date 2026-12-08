@@ -290,6 +290,19 @@ ok('dois ITBIs: um sobre a venda e compra, outro sobre a cessão — cada transm
 ok('"venda e compra com cessão" vira o ato certo',
    orcAdivinharAto('Compra e venda com cessão de direitos') === 'compra-venda-cessao');
 
+console.log('\n— Cessão de precatório, 08/12/2026: só escritura, sem imposto nem registro —');
+// Pedido dela: não é bem imóvel — sem ITBI/ITCMD (não transmite propriedade
+// imobiliária) e sem registro (não tem matrícula). Só a escritura, cheia.
+const cessaoPrec = orcCalcular({atoId: 'cessao-precatorio',
+  valores: {cessao: 15000000}, flags: {}, despesas: {taxaAdicional: false}});
+ok('uma escritura só, pelo valor cheio informado',
+   cessaoPrec.escrituras.length === 1 && cessaoPrec.escrituras[0].reducao === 0
+   && cessaoPrec.escrituras[0].base === 15000000);
+ok('sem registro', cessaoPrec.registros.length === 0);
+ok('sem tributo nenhum — nem ITBI nem ITCMD', cessaoPrec.tributos.length === 0);
+ok('"cessão de precatório" vira o ato certo',
+   orcAdivinharAto('Cessão de precatório') === 'cessao-precatorio');
+
 console.log('\n— Mais de uma matrícula em qualquer ato, não só no ato das vagas —');
 // O caso que apareceu no primeiro orçamento de verdade: uma compra e venda
 // simples com duas vagas individualizadas. A escritura e o ITBI saem do valor

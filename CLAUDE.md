@@ -430,15 +430,23 @@ vez de apagado ou misturado com o resto.
 
 ### As regras de cobrança
 
-Vinte e quatro atos (eram vinte; o de imóveis distintos entrou em 29/09/2026, a
+Vinte e cinco atos (eram vinte; o de imóveis distintos entrou em 29/09/2026, a
 baixa de penhora/hipoteca em 10/11/2026, a cessão da meação com usufruto em
-16/11/2026, a compra e venda com cessão de direitos em 30/11/2026), cada um
-com a frase dela junto (`comoElaEscreveu`), para que a conferência seja contra
-o original e não contra o que o painel entendeu. Compra e venda em sete
-variações, doação com e sem usufruto, inventário com e sem meação, com
-partilha desigual e com cessão da meação com usufruto, divórcio em três
-formas, dação, confissão, procuração, ata e escritura declaratória.
+16/11/2026, a compra e venda com cessão de direitos em 30/11/2026, a cessão de
+precatório em 08/12/2026), cada um com a frase dela junto (`comoElaEscreveu`),
+para que a conferência seja contra o original e não contra o que o painel
+entendeu. Compra e venda em sete variações, doação com e sem usufruto,
+inventário com e sem meação, com partilha desigual e com cessão da meação com
+usufruto, divórcio em três formas, dação, confissão, procuração, ata e
+escritura declaratória.
 
+- **Cessão de precatório não é bem imóvel.** Pedido dela em 08/12/2026: só a
+  escritura, pelo valor cheio informado (`cessao-precatorio`, reaproveita o
+  campo `cessao`) — sem ITBI nem ITCMD, porque não há transmissão de
+  propriedade imobiliária, e sem registro, porque não há matrícula. Diferente
+  da cessão de direitos da compra e venda (regra logo abaixo): ali a cessão é
+  secundária a uma venda e compra e leva os 40% do ato acessório; aqui a
+  cessão é o único negócio da escritura, e sai pelo valor cheio.
 - **Compra e venda com cessão de direitos tem DOIS ITBIs, não um.** Caso dela
   em 30/11/2026: a escritura reúne duas transmissões — a venda e compra
   (valor cheio) e a cessão de direitos (os mesmos 40% de desconto da
