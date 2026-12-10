@@ -303,6 +303,22 @@ ok('sem tributo nenhum — nem ITBI nem ITCMD', cessaoPrec.tributos.length === 0
 ok('"cessão de precatório" vira o ato certo',
    orcAdivinharAto('Cessão de precatório') === 'cessao-precatorio');
 
+console.log('\n— Renúncia de propriedade, 10/12/2026: escritura e registro inteiros, ITBI isento —');
+// Pedido dela: igual a uma compra e venda comum na escritura e no registro,
+// mas o ITBI é isento desde a conta — renunciar não é transmissão onerosa.
+const renuncia = orcCalcular({atoId: 'renuncia-propriedade',
+  valores: {transacao: 40000000}, flags: {}, despesas: {taxaAdicional: false}});
+ok('uma escritura inteira, pelo valor cheio', renuncia.escrituras.length === 1
+   && renuncia.escrituras[0].reducao === 0 && renuncia.escrituras[0].base === 40000000);
+ok('um registro inteiro, pelo mesmo valor', renuncia.registros.length === 1
+   && renuncia.registros[0].base === 40000000);
+ok('um ITBI na conta, mas isento — valor zero, e o valor cheio fica guardado',
+   renuncia.tributos.length === 1 && renuncia.tributos[0].imposto === 'itbi'
+   && renuncia.tributos[0].isento === true && renuncia.tributos[0].valor === 0
+   && renuncia.tributos[0].valorAntesDaIsencao === Math.round(40000000 * ORC_TRIBUTOS.itbi.aliquota / 100));
+ok('"renúncia de propriedade" vira o ato certo',
+   orcAdivinharAto('Renúncia de propriedade') === 'renuncia-propriedade');
+
 console.log('\n— Mais de uma matrícula em qualquer ato, não só no ato das vagas —');
 // O caso que apareceu no primeiro orçamento de verdade: uma compra e venda
 // simples com duas vagas individualizadas. A escritura e o ITBI saem do valor

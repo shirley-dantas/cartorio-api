@@ -12160,6 +12160,34 @@ const ORC_ATOS = [
     }
   },
   {
+    // Pedido dela em 10/12/2026: escritura inteira e registro inteiro, como
+    // numa compra e venda comum — mas o ITBI é isento, porque renunciar à
+    // propriedade não é transmissão onerosa (não há comprador, não há preço).
+    // Diferente da baixa-averbacao (onde o ITBI simplesmente não existe,
+    // porque não há escritura nenhuma): aqui a linha do ITBI aparece, isenta
+    // desde a conta, para ficar declarado — não escondido — que o tributo
+    // foi considerado e isentado, não esquecido.
+    id: 'renuncia-propriedade',
+    nome: 'Renúncia de propriedade',
+    grupo: 'Outros atos',
+    campos: ['transacao'],
+    comoElaEscreveu: '1 escritura inteira sobre o valor do negócio, 1 registro inteiro sobre o mesmo valor, '
+                    + 'ITBI isento — renúncia de propriedade não é transmissão onerosa.',
+    montar(e){
+      const itbi = orcLinhaTributo('itbi', e.transacao);
+      itbi.valorAntesDaIsencao = itbi.valor;
+      itbi.valor = 0;
+      itbi.isento = true;
+      itbi.fundamento = 'ITBI isento — renúncia de propriedade não é transmissão onerosa de bem imóvel '
+                       + '(não há comprador nem preço).';
+      return {
+        escrituras: [orcLinhaEscritura(e.transacao, {rot: 'Escritura de renúncia de propriedade'})],
+        registros:  [orcLinhaRegistro(e.transacao, {rot: 'Registro da renúncia'})],
+        tributos:   [itbi]
+      };
+    }
+  },
+  {
     id: 'procuracao',
     nome: 'Procuração',
     grupo: 'Outros atos',
@@ -12888,7 +12916,10 @@ function orcAplicarAliquotaDeFora(t, chave, alertas, onde, especie, lugar){
 function orcConferirIsencoes(ctx){
   const {tributos, flags, data, alertas} = ctx;
   const itbi = tributos.find(t => t.imposto === 'itbi');
-  if(itbi && itbi.valor != null){
+  // Já isento por regra do próprio ato (renúncia de propriedade, por
+  // exemplo) — a isenção do primeiro imóvel não tem nada a acrescentar aqui,
+  // e alertar de novo seria confuso: pareceria que falta ela confirmar algo.
+  if(itbi && itbi.valor != null && !itbi.isento){
     const teto = orcTetoIsencaoItbi(data || isoHoje());
     if(teto && Number.isFinite(itbi.base) && itbi.base > 0 && itbi.base <= teto){
       if(flags.isencaoItbiConfirmada){
@@ -13354,6 +13385,7 @@ function orcAdivinharAto(texto){
   if(tem('venda', 'novacao') || tem('venda', 'confissao')) return 'compra-venda-novacao';
   if(tem('venda', 'cessao')) return 'compra-venda-cessao';
   if(t.includes('precatorio')) return 'cessao-precatorio';
+  if(t.includes('renuncia') && t.includes('propriedade')) return 'renuncia-propriedade';
   if(tem('venda', 'vaga')) return 'compra-venda-vagas';
   // "5 imóveis", "3 imoveis" — imóveis distintos, não um apartamento com
   // vagas: cada um vai ganhar escritura própria, não uma sobre o global.

@@ -430,16 +430,30 @@ vez de apagado ou misturado com o resto.
 
 ### As regras de cobrança
 
-Vinte e cinco atos (eram vinte; o de imóveis distintos entrou em 29/09/2026, a
+Vinte e seis atos (eram vinte; o de imóveis distintos entrou em 29/09/2026, a
 baixa de penhora/hipoteca em 10/11/2026, a cessão da meação com usufruto em
 16/11/2026, a compra e venda com cessão de direitos em 30/11/2026, a cessão de
-precatório em 08/12/2026), cada um com a frase dela junto (`comoElaEscreveu`),
-para que a conferência seja contra o original e não contra o que o painel
-entendeu. Compra e venda em sete variações, doação com e sem usufruto,
-inventário com e sem meação, com partilha desigual e com cessão da meação com
-usufruto, divórcio em três formas, dação, confissão, procuração, ata e
-escritura declaratória.
+precatório em 08/12/2026, a renúncia de propriedade em 10/12/2026), cada um
+com a frase dela junto (`comoElaEscreveu`), para que a conferência seja contra
+o original e não contra o que o painel entendeu. Compra e venda em sete
+variações, doação com e sem usufruto, inventário com e sem meação, com
+partilha desigual e com cessão da meação com usufruto, divórcio em três
+formas, dação, confissão, procuração, ata e escritura declaratória.
 
+- **Renúncia de propriedade: escritura e registro inteiros, ITBI isento desde
+  a conta.** Pedido dela em 10/12/2026: a escritura e o registro saem cheios,
+  como numa compra e venda comum (`renuncia-propriedade`, reaproveita o
+  campo `transacao`) — só o ITBI muda, porque renunciar à propriedade não é
+  transmissão onerosa (sem comprador, sem preço). Diferente da cessão de
+  precatório e da baixa de penhora/hipoteca (onde o tributo simplesmente não
+  existe, porque não há escritura ou não há transmissão nenhuma): aqui a
+  linha do ITBI **aparece**, isenta desde que o ato é calculado — o valor
+  cheio que seria devido fica guardado (`valorAntesDaIsencao`), para ficar
+  declarado que o tributo foi considerado e isentado, não esquecido. Por
+  isso `orcConferirIsencoes()` ganhou uma guarda (`!itbi.isento`): sem ela, a
+  isenção do primeiro imóvel residencial reagiria a um ITBI que já nasceu
+  isento por outra regra, e alertaria de novo — como se faltasse ela
+  confirmar algo que já está isento.
 - **Cessão de precatório não é bem imóvel.** Pedido dela em 08/12/2026: só a
   escritura, pelo valor cheio informado (`cessao-precatorio`, reaproveita o
   campo `cessao`) — sem ITBI nem ITCMD, porque não há transmissão de
