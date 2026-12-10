@@ -200,3 +200,11 @@ Em Agenda online há a caixa **Escala da Tháriga**: marca os dias da semana em 
 Ao virar o período a tela de Comissões mostrava só o atual e o fechado "sumia". Agora há **‹ Período anterior / Período seguinte ›** (`S.comOff`, `qzVista()`), valendo para os valores, "Ver detalhes", adiantamento e "Marcar como pago" do período aberto na tela, e um aviso quando o período anterior ainda tem comissão não paga. Nada foi apagado: os dados sempre estiveram no banco.
 
 **Vários dias de uma vez (17/11/2026):** na Agenda, o botão **Vários dias…** abre "Onde a Tháriga atende": escolhe Itaim ou Itaquera e de/até, e grava um período em `escala.periodos` (Itaim = os 7 dias; Itaquera = nenhum), apagando as escolhas isoladas dentro dele. Um dia isolado escolhido depois vale por cima. Também corrigido: **Salvar agenda online** apagava as escolhas dia a dia (`escala.dias`); agora preserva.
+
+## Agenda livre, reservas editáveis e vários procedimentos (17/11/2026)
+
+- **Agenda interna 24h**: `linhaDoTempo` cobre 00:00–24:00 (rola até 07:00). O horário de Agenda online vale só para a cliente que marca pelo link.
+- **Editar horário reservado/fechado**: botão *Editar* no bloco (`fecharHorarios({edit})` → `DB.upd`), sem reabrir e fechar.
+- **A equipe vê nome e telefone**: o cadastro do Florença é invisível para ela; o painel da Tháriga copia `cliN`/`cliTel` para o agendamento do Itaquera (`copiarClienteNaAgenda`) e `cli()` cai nessa cópia. O cartão mostra o telefone.
+- **Avisar no WhatsApp** nas marcações pelo link (`data-lkzap` → `confirmarAg`), sem abrir o WhatsApp a cada *Ok, vi*.
+- **Vários procedimentos na página da cliente** (`pedido.html`): até 3, em sequência no mesmo dia, cada um com a vaga da sua profissional (`livresCombo`); uma reserva por procedimento.
