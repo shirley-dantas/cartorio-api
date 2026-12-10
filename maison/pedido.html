@@ -120,7 +120,7 @@ const minDe=h=>{const [a,b]=h.split(':').map(Number);return a*60+(b||0)};
 const hhmm=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
 const fdata=d=>{const x=new Date(d+'T12:00');return `${NOMES[x.getDay()]}, ${x.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}`};
 const tela=document.getElementById('tela');
-let db=null,un='',pub=null,escolha=null;
+let db=null,un='',pub=null,escolha=null,extras=[];
 
 async function entrar(){
   if(db)return db;
@@ -140,6 +140,9 @@ function formulario(){
     <div class="sec">O que você quer fazer?</div>
     <label class="f">Serviço<select id="s"></select></label>
     <label class="f" id="qw" hidden>Com quem você prefere?<select id="q"></select></label>
+    <div id="xs"></div>
+    <button type="button" class="btn" id="xadd" style="margin:2px 0 6px">+ Adicionar outro procedimento</button>
+    <div class="small" id="xnota" hidden style="margin-bottom:8px">Os procedimentos ficam um depois do outro, no mesmo dia.</div>
     <div class="sec">Quando fica bom para você?</div>
     <div class="small" style="margin-bottom:8px">Marque um ou mais dias</div>
     <div class="chips" id="dias"></div>
@@ -160,6 +163,7 @@ function formulario(){
   uns.addEventListener('change',e=>{un=e.target.value;marca(uns);escolheUnidade()});
   document.getElementById('per').addEventListener('change',()=>{marca(document.getElementById('per'));desenhaSlots()});
   document.getElementById('s').onchange=()=>{montaQuem();montaDias();desenhaSlots()};
+  document.getElementById('xadd').onclick=()=>{if(extras.length>=2)return;extras.push(0);desenhaXs();desenhaSlots()};
   document.getElementById('q').onchange=()=>{montaDias();desenhaSlots()};
   document.getElementById('enviar').onclick=enviar}
 
@@ -176,10 +180,28 @@ async function escolheUnidade(){
   if(!pub.cfg||pub.cfg.ativo!==true){aviso.innerHTML=`<div class="alert">O agendamento online ${u.de} ${u.n} não está disponível agora. Fale com a gente pelo WhatsApp.</div>`;return}
   aviso.innerHTML='';resto.hidden=false;
   document.getElementById('s').innerHTML=u.serv.map((x,i)=>`<option value="${i}">${esc(x[0])} · ${x[1]} min</option>`).join('');
-  montaQuem();const d=document.getElementById('dias');montaDias();
+  extras=[];desenhaXs();montaQuem();const d=document.getElementById('dias');montaDias();
   d.onchange=()=>{d.querySelectorAll('label').forEach(l=>l.classList.toggle('on',!!l.querySelector('input:checked')));desenhaSlots()};
   desenhaSlots()}
 
+// Mais de um procedimento no mesmo dia: cada um tem a sua profissional e eles ficam em sequência.
+const itens=()=>{const u=UN[un],sv0=u.serv[+document.getElementById('s').value];
+  return [{nome:sv0[0],dur:sv0[1],pro:proEscolhida()},...extras.map(i=>{const x=u.serv[i];return {nome:x[0],dur:x[1],pro:donosDe(un,x[0])[0]}})]};
+function desenhaXs(){const u=UN[un],box=document.getElementById('xs');
+  box.innerHTML=extras.map((v,k)=>`<div style="display:flex;gap:8px;align-items:flex-end;margin:0 0 6px"><label class="f" style="flex:1;min-width:0;margin:0">Outro procedimento<select class="xsel" data-k="${k}">${u.serv.map((x,i)=>`<option value="${i}" ${i===v?'selected':''}>${esc(x[0])} · ${x[1]} min</option>`).join('')}</select></label><button type="button" class="btn xrm" data-k="${k}" aria-label="Tirar este procedimento" style="height:48px;width:48px;padding:0;flex:none">×</button></div>`).join('');
+  box.querySelectorAll('.xsel').forEach(s=>s.onchange=()=>{extras[+s.dataset.k]=+s.value;desenhaSlots()});
+  box.querySelectorAll('.xrm').forEach(b=>b.onclick=()=>{extras.splice(+b.dataset.k,1);desenhaXs();desenhaSlots()});
+  document.getElementById('xadd').hidden=extras.length>=2;document.getElementById('xnota').hidden=!extras.length}
+const vago=(oc,a,dur,pro)=>!oc.some(([x,y,q])=>x<a+dur&&y>a&&(q==='todos'||q===pro));
+function livresCombo(data,lista,periodo){
+  const c=pub.cfg,ini=minDe(c.ini),fim=minDe(c.fim),passo=c.passo||30,oc=Object.values((pub.ocup||{})[data]||{}).map(x=>[minDe(x.h),minDe(x.h)+(x.m||30),x.p||'todos']);
+  const agora=new Date(),hoje=iso(agora),limite=agora.getHours()*60+agora.getMinutes()+(c.antecH||0)*60,total=lista.reduce((s,i)=>s+i.dur,0),out=[];
+  for(let t=ini;t+total<=fim;t+=passo){
+    if((periodo==='M')!==(t<720))continue;
+    if(data===hoje&&t<limite)continue;
+    let off=0,ok=true;for(const i of lista){if(!vago(oc,t+off,i.dur,i.pro)){ok=false;break}off+=i.dur}
+    if(ok)out.push(t)}
+  return out}
 // Horários livres: dentro da abertura, no período, com vaga (menos atendimentos sobrepostos que o limite) e longe o bastante de agora.
 function livres(data,dur,periodo,pro){
   const c=pub.cfg,ini=minDe(c.ini),fim=minDe(c.fim),passo=c.passo||30,oc=Object.values((pub.ocup||{})[data]||{}).map(x=>[minDe(x.h),minDe(x.h)+(x.m||30),x.p||'todos']);
@@ -195,16 +217,17 @@ function desenhaSlots(){
   escolha=null;conf.hidden=true;
   const dias=[...document.querySelectorAll('#dias input:checked')].map(i=>+i.value);
   if(!dias.length){box.innerHTML='<p class="small">Marque pelo menos um dia para ver os horários.</p>';return}
-  const sv0=u.serv[+document.getElementById('s').value],dur=sv0[1],pro=proEscolhida(),per=document.querySelector('input[name=per]:checked').value,fech=c.fechados||[];
+  const lista=itens(),dur=lista.reduce((s,i)=>s+i.dur,0),pro=lista[0].pro,temTha=lista.some(i=>i.pro==='tha'),per=document.querySelector('input[name=per]:checked').value,fech=c.fechados||[];
   const hoje=new Date();hoje.setHours(12,0,0,0);let html='',n=0;
   for(let i=0;i<=(c.diasFrente||180);i++){const d=new Date(hoje);d.setDate(d.getDate()+i);const data=iso(d);
-    if(!dias.includes(d.getDay())||fech.includes(data))continue;if(pro==='tha'&&thaUnidadeEm(data)!==un)continue;
-    const L=livres(data,dur,per,pro);if(!L.length)continue;n+=L.length;
+    if(!dias.includes(d.getDay())||fech.includes(data))continue;if(temTha&&thaUnidadeEm(data)!==un)continue;
+    const L=livresCombo(data,lista,per);if(!L.length)continue;n+=L.length;
     html+=`<div class="dia">${fdata(data)}</div><div class="slots">${L.map(t=>`<button type="button" data-d="${data}" data-h="${hhmm(t)}">${hhmm(t)}</button>`).join('')}</div>`}
   box.innerHTML=n?html:'<p class="small">Não há horários livres nesses dias e período. Tente outro período ou outros dias.</p>';
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>{box.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-    escolha={data:b.dataset.d,hora:b.dataset.h,dur,pro};
-    document.getElementById('resumo').innerHTML=`<b>${fdata(escolha.data)} às ${escolha.hora}</b><br>${esc(u.serv[+document.getElementById('s').value][0])} · ${dur} min<br>${u.n} (${u.s})${donosDe(un,sv0[0]).length>1?'<br>Com '+NOME_PRO[pro]:''}<br>${esc(pub.cfg.endereco||u.e)}`;
+    escolha={data:b.dataset.d,hora:b.dataset.h,dur,pro,lista};
+    let off=minDe(escolha.hora);const linhas=lista.map(i=>{const h=hhmm(off);off+=i.dur;return `${h} · ${esc(i.nome)} · ${i.dur} min${donosDe(un,i.nome).length>1?' (com '+NOME_PRO[i.pro]+')':''}`});
+    document.getElementById('resumo').innerHTML=`<b>${fdata(escolha.data)}</b><br>${linhas.join('<br>')}<br>${u.n} (${u.s})<br>${esc(pub.cfg.endereco||u.e)}`;
     conf.hidden=false;conf.scrollIntoView({behavior:'smooth',block:'nearest'})})}
 const erro=m=>{document.getElementById('erro').textContent=m};
 // Só avisa a equipe (notificação no celular); se falhar, a reserva já está salva e a equipe a vê ao abrir o painel.
@@ -215,23 +238,25 @@ async function enviar(){
   if(v('n').length<2)return erro('Falta o seu nome.');
   if(v('t').replace(/\D/g,'').length<10)return erro('Confira o WhatsApp: precisa do DDD.');
   const btn=document.getElementById('enviar');btn.disabled=true;btn.textContent='Marcando…';erro('');
-  const sv=u.serv[+v('s')],reg={un,nome:v('n'),tel:v('t'),serv:sv[0],data:escolha.data,hora:escolha.hora,m:escolha.dur,
-    nova:document.querySelector('input[name=nova]:checked').value==='sim',em:Date.now()};
-  if(v('o'))reg.obs=v('o');
-  let feito=false;
+  const base={un,nome:v('n'),tel:v('t'),nova:document.querySelector('input[name=nova]:checked').value==='sim',em:Date.now()};
+  if(v('o'))base.obs=v('o');
+  const feitos=[],falhou=[];let off=minDe(escolha.hora);
   // Cada profissional tem a sua vaga no horário: se alguém marcou com ela um instante antes, o banco recusa e a cliente escolhe outro.
-  {const chave=`${escolha.data}_${escolha.hora.replace(':','')}_${VAGA[escolha.pro]||1}`;
-    try{await set(ref(db,u.base+'/reservas/'+chave),reg);feito=true;avisarEquipe({tipo:'reserva',unit:un,chave});
-      try{await set(ref(db,'publico/agenda/'+un+'/ocup/'+escolha.data+'/'+chave),{h:escolha.hora,m:escolha.dur,p:escolha.pro})}catch(e){}}
-    catch(e){}}
-  if(!feito){
+  for(const it of escolha.lista){const hora=hhmm(off);off+=it.dur;const reg={...base,serv:it.nome,data:escolha.data,hora,m:it.dur};
+    const chave=`${escolha.data}_${hora.replace(':','')}_${VAGA[it.pro]||1}`;
+    try{await set(ref(db,u.base+'/reservas/'+chave),reg);feitos.push({...it,hora});avisarEquipe({tipo:'reserva',unit:un,chave});
+      try{await set(ref(db,'publico/agenda/'+un+'/ocup/'+escolha.data+'/'+chave),{h:hora,m:it.dur,p:it.pro})}catch(e){}}
+    catch(e){falhou.push(it)}}
+  if(!feitos.length){
     try{pub=(await get(ref(db,'publico/agenda/'+un))).val()||pub}catch(e){}
     btn.disabled=false;btn.textContent='Confirmar agendamento';desenhaSlots();
     return erro('Esse horário acabou de ser ocupado por outra pessoa. Escolha outro, por favor.')}
-  const q=new URLSearchParams({s:sv[0],d:escolha.data,h:escolha.hora,m:String(escolha.dur),u:un==='flo'?'flo':'mai'});q.set('e',(pub&&pub.cfg&&pub.cfg.endereco)||u.e);if(donosDe(un,sv[0]).length>1)q.set('p',NOME_PRO[escolha.pro]);
-  tela.innerHTML=`<div class="msg"><h2>Agendamento confirmado ✓</h2><p>${esc(reg.nome.split(' ')[0])}, você está marcada:</p>
-   <div class="resumo" style="text-align:left"><b>${fdata(escolha.data)} às ${escolha.hora}</b><br>${esc(sv[0])}<br>${u.n} (${u.s})<br>${esc((pub&&pub.cfg&&pub.cfg.endereco)||u.e)}</div>
-   <p><a class="btn p" style="display:block;text-decoration:none" href="/h?${q}">Salvar na minha agenda</a></p>
+  const end=(pub&&pub.cfg&&pub.cfg.endereco)||u.e,links=feitos.map(f=>{const q=new URLSearchParams({s:f.nome,d:escolha.data,h:f.hora,m:String(f.dur),u:un==='flo'?'flo':'mai'});q.set('e',end);if(donosDe(un,f.nome).length>1)q.set('p',NOME_PRO[f.pro]);
+    return `<p><a class="btn p" style="display:block;text-decoration:none" href="/h?${q}">Salvar na minha agenda${feitos.length>1?': '+esc(f.nome):''}</a></p>`}).join('');
+  tela.innerHTML=`<div class="msg"><h2>Agendamento confirmado ✓</h2><p>${esc(base.nome.split(' ')[0])}, você está marcada:</p>
+   <div class="resumo" style="text-align:left"><b>${fdata(escolha.data)}</b><br>${feitos.map(f=>`${f.hora} · ${esc(f.nome)}`).join('<br>')}<br>${u.n} (${u.s})<br>${esc(end)}</div>
+   ${falhou.length?`<div class="alert">Não conseguimos marcar: ${falhou.map(f=>esc(f.nome)).join(', ')}. O horário foi ocupado por outra pessoa. Nos chame pelo WhatsApp que a gente encaixa.</div>`:''}
+   ${links}
    <p class="small">Precisa mudar? É só nos chamar pelo WhatsApp. Se for a sua primeira vez, vamos te enviar uma ficha rápida para preencher antes do atendimento.</p></div>`}
 formulario();
 </script>
