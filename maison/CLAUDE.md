@@ -208,3 +208,5 @@ Ao virar o período a tela de Comissões mostrava só o atual e o fechado "sumia
 - **A equipe vê nome e telefone**: o cadastro do Florença é invisível para ela; o painel da Tháriga copia `cliN`/`cliTel` para o agendamento do Itaquera (`copiarClienteNaAgenda`) e `cli()` cai nessa cópia. O cartão mostra o telefone.
 - **Avisar no WhatsApp** nas marcações pelo link (`data-lkzap` → `confirmarAg`), sem abrir o WhatsApp a cada *Ok, vi*.
 - **Vários procedimentos na página da cliente** (`pedido.html`): até 3, em sequência no mesmo dia, cada um com a vaga da sua profissional (`livresCombo`); uma reserva por procedimento.
+
+**Versão nova (17/12/2026):** o app instalado fica aberto por dias e mostrava a tela antiga (a Tháriga viu "Reabrir" sem "Editar" depois da atualização). Ao voltar ao painel (e a cada 10 min) ele compara com o publicado e, se mudou, mostra **"Tem uma versão nova do painel — Atualizar"** (`#nova-versao`). Nada recarrega sozinho. O botão do fechamento é **Editar** (destaque) + Reabrir; no cartão do agendamento, "Remarcar" passou a **Editar horário**.
