@@ -611,7 +611,8 @@ const anamDe=id=>C.mAnam[id]||C.fAnam[id]||null;
 const histAll=(comCancelados=false)=>[...arr(C.mAtend).map(h=>({...h,_p:'maison'})),...arr(C.fAtend).map(h=>({...h,_p:'florenca'}))]
   .filter(h=>comCancelados||!h.cancelado)
   .map(h=>({...h,valor:C.valores[h.id]?.valor,pag:C.valores[h.id]?.pag,tabela:C.valores[h.id]?.tabela,desc:C.valores[h.id]?.desc,corrigidoPor:C.valores[h.id]?.corrigidoPor})).sort((a,b)=>a.date.localeCompare(b.date));
-const cli=id=>clientes().find(c=>c.id===id)||{id,n:'(cliente removida)',tel:'',niver:'01-01',unit:'mai'};
+// A equipe não enxerga o cadastro do Florença: o agendamento leva uma cópia do nome e do telefone (cliN/cliTel), gravada pelo painel da Tháriga, para a equipe nunca ver "(cliente removida)".
+const cli=id=>clientes().find(c=>c.id===id)||(()=>{const a=agenda().find(x=>x.cli===id&&x.cliN);return a?{id,n:a.cliN,tel:a.cliTel||'',email:'',niver:'01-01',unit:'mai'}:{id,n:'(cliente removida)',tel:'',niver:'01-01',unit:'mai'}})();
 const uTag=u=>`<span class="tag ${u}">${U[u].n}</span>`;
 const anamVencida=c=>{const a=anamDe(c.id);return !a||(TODAY-new Date(a.data+'T00:00'))/864e5>180};
 const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3200)};
@@ -834,16 +835,16 @@ function gradeHtml(u,d){const gr=gradeDoDia(u,d),cor={livre:'',parcial:'parcial'
 function fechadosHtml(u,d){const L=bloqueios().filter(b=>b.unit===u&&b.date===d).sort((a,b)=>a.hora.localeCompare(b.hora));
   if(!L.length)return '';
   return `<div class="box" style="margin-bottom:16px"><h3 style="margin:0 0 6px">Fechados e reservados neste dia</h3>${L.map(b=>`<div class="row"><div class="grow"><b>${esc(b.hora)}–${esc(hhmmDe(minDe(b.hora)+b.m))}</b> <span class="tag warn">${esc(b.motivo||'Fechado')}</span><div class="small muted">${b.pro==='todos'||!b.pro?'Para todos':'Só '+esc(PEOPLE[b.pro]?.n||b.pro)}${b.obs?' · '+esc(b.obs):''}${b.por?' · por '+esc(b.por):''}</div></div><button class="btn sm" data-reabrir="${b.id}" data-pp="${b._p}">Reabrir</button></div>`).join('')}</div>`}
-function fecharHorarios(pre){pre=pre&&typeof pre==='object'&&!(pre instanceof Event)?pre:{};
+function fecharHorarios(pre){pre=pre&&typeof pre==='object'&&!(pre instanceof Event)?pre:{};const edit=pre.edit||null;
   const d0=pre.data||S.agData||iso(TODAY),u0=pre.unit||(isAdmin()?unitFor(d0):'mai'),unidades=isAdmin()?['flo','mai']:['mai'];
-  openDlg('Fechar ou reservar horário',`${isAdmin()?`<label class="f">Unidade<select id="bu">${unidades.map(u=>`<option value="${u}" ${u===u0?'selected':''}>${U[u].n}</option>`).join('')}</select></label>`:''}
+  openDlg(edit?'Editar horário':'Fechar ou reservar horário',`${isAdmin()?`<label class="f">Unidade<select id="bu" ${edit?'disabled':''}>${unidades.map(u=>`<option value="${u}" ${u===u0?'selected':''}>${U[u].n}</option>`).join('')}</select></label>`:''}
   <label class="f">Dia<input type="date" id="bd" value="${d0}"></label>
   <label class="ck"><input type="checkbox" id="bdia">Dia inteiro</label>
   <div id="bhoras" style="display:flex;gap:10px"><label class="f" style="flex:1">De<input type="time" id="bh1" value="${pre.hora||'12:00'}" step="1800"></label><label class="f" style="flex:1">Até<input type="time" id="bh2" value="${pre.fim||hhmmDe(minDe(pre.hora||'12:00')+60)}" step="1800"></label></div>
   <label class="f">Para quem<select id="bp"></select></label>
   <label class="f">Motivo<select id="bm">${MOTIVOS_BLQ.map(m=>`<option ${m===(pre.motivo||'Fechado')?'selected':''}>${m}</option>`).join('')}</select></label>
-  <label class="f">Anotação (opcional, só a equipe vê)<input id="bo" maxlength="80" placeholder="Ex.: curso, médico, encaixe da Ana"></label>
-  <div id="bav"></div><button class="btn p" id="bsave">Fechar horário</button>`);
+  <label class="f">Anotação (opcional, só a equipe vê)<input id="bo" maxlength="80" placeholder="Ex.: curso, médico, encaixe da Ana" value="${esc(pre.obs||'')}"></label>
+  <div id="bav"></div><button class="btn p" id="bsave">${edit?'Salvar alterações':'Fechar horário'}</button>`);
   const g=id=>document.getElementById(id),unid=()=>isAdmin()?g('bu').value:'mai';
   const prosOpt=()=>{const u=unid(),d=g('bd').value||d0;g('bp').innerHTML=`<option value="todos">Todos (${esc(U[u].n)} fecha)</option>`+prosDaUnidade(u,d).map(p=>`<option value="${p}">${esc(PEOPLE[p].n)}</option>`).join('')};
   const diaInteiro=()=>{g('bhoras').hidden=g('bdia').checked};
@@ -854,7 +855,8 @@ function fecharHorarios(pre){pre=pre&&typeof pre==='object'&&!(pre instanceof Ev
     const dado={unit:u,date:d,ts:tsDe(d),hora:h1,m:minDe(h2)-minDe(h1),pro:g('bp').value,motivo:g('bm').value,por:S.user.nome,em:Date.now()};
     const obs=g('bo').value.trim();if(obs)dado.obs=obs;
     const btn=g('bsave');btn.disabled=true;
-    const ok=await grava(()=>DB.push((u==='flo'?'florenca':'maison')+'/bloqueios',dado),dado.motivo==='Reservado'?'Horário reservado':'Horário fechado');
+    if(edit){delete dado.por;delete dado.em;dado.editadoPor=S.user.nome;dado.editadoEm=Date.now();if(!obs)dado.obs=null}
+    const ok=edit?await grava(()=>DB.upd(edit.p+'/bloqueios/'+edit.id,dado),'Horário atualizado'):await grava(()=>DB.push((u==='flo'?'florenca':'maison')+'/bloqueios',dado),dado.motivo==='Reservado'?'Horário reservado':'Horário fechado');
     if(ok){closeDlg();S.agData=d;S.agMes=d.slice(0,7);render()}else btn.disabled=false}}
 const reabrirHorario=(id,p)=>grava(()=>DB.del(p+'/bloqueios/'+id),'Horário reaberto');
 // ── A agenda do dia: linha do tempo, uma coluna por profissional ──
@@ -862,7 +864,7 @@ const reabrirHorario=(id,p)=>grava(()=>DB.del(p+'/bloqueios/'+id),'Horário reab
 // Tocar num bloco abre as ações dele; tocar num espaço vazio oferece agendar ou fechar aquele horário.
 const PX30=44;
 function cartaoAg(a){const at=a.st==='Atendido'?histAll(true).find(h=>h.agenda===a.id&&!h.cancelado):null;
-  return `<div class="appt ${a.st==='Atendido'?'done':''}" style="border-left-color:${COR_PRO[a.pro]||'var(--berry)'}"><b>${esc(a.hora)}</b> ${esc(cli(a.cli).n)}${a.origem==='link'?' <span class="tag">Pelo link</span>':''}<div class="small muted">${esc(sv(a.serv,a.unit).n)} · ${esc(PEOPLE[a.pro]?.n||'')}${isAdmin()?' · '+brl(sv(a.serv,a.unit).p):''}</div>${ehCilios(a.serv)?(()=>{const m=mapasDe(a.cli).find(x=>x.ag!==a.id)||mapasDe(a.cli)[0];return m?`<div class="small" style="margin-top:4px">🖋 Último mapa: ${esc(mapaTexto(m))}</div>`:''})():''}
+  return `<div class="appt ${a.st==='Atendido'?'done':''}" style="border-left-color:${COR_PRO[a.pro]||'var(--berry)'}"><b>${esc(a.hora)}</b> ${esc(cli(a.cli).n)}${a.origem==='link'?' <span class="tag">Pelo link</span>':''}${cli(a.cli).tel?`<div class="small">${esc(cli(a.cli).tel)}</div>`:''}<div class="small muted">${esc(sv(a.serv,a.unit).n)} · ${esc(PEOPLE[a.pro]?.n||'')}${isAdmin()?' · '+brl(sv(a.serv,a.unit).p):''}</div>${ehCilios(a.serv)?(()=>{const m=mapasDe(a.cli).find(x=>x.ag!==a.id)||mapasDe(a.cli)[0];return m?`<div class="small" style="margin-top:4px">🖋 Último mapa: ${esc(mapaTexto(m))}</div>`:''})():''}
    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${a.st==='Atendido'?`<span class="tag ok">Atendido</span>${ehCilios(a.serv)?`<button class="btn sm" data-mapa="${a.id}" data-p="${a._p}">Mapeamento</button>`:''}${at?`<button class="btn sm" data-reab="${a.id}" data-p="${a._p}">Reabrir atendimento</button>`:''}${at?`<button class="btn sm" data-regat="${at.id}" data-p="${at._p}">Registro</button>${regDe(at.id,at._p)?'':'<span class="tag warn">Sem registro</span>'}`:''}`:`<span class="tag">${esc(a.st)}</span>${respTag(a)}<button class="btn sm" data-done="${a.id}" data-p="${a._p}">Concluir atendimento</button><button class="btn sm" data-confirma="${a.id}" data-p="${a._p}">Avisar a cliente</button><button class="btn sm" data-remarcar="${a.id}" data-p="${a._p}">Remarcar</button><button class="btn sm" data-trocp="${a.id}" data-p="${a._p}">Trocar profissional</button>${ehCilios(a.serv)?`<button class="btn sm" data-mapa="${a.id}" data-p="${a._p}">Mapeamento</button>`:''}<button class="btn sm aviso" data-cancelag="${a.id}" data-p="${a._p}">Cancelar</button>`}${isAdmin()?`<button class="btn sm" data-troc="${a.id}" data-p="${a._p}">Trocar cliente</button>`:''}</div></div>`}
 // Troca a cliente de um horário (só a Tháriga): serve para corrigir agendamentos que ficaram no nome errado.
 // Vale também para o que já foi atendido: o histórico e o valor cobrado ficam como estão, só muda de quem é.
@@ -932,9 +934,8 @@ function raias(itens){const L=[...itens].sort((a,b)=>a.ini-b.ini||b.fim-a.fim);l
   fecha();return L}
 function linhaDoTempo(u,d,pros){
   const cf=agonCfg(u),ags=agendaAtiva().filter(a=>a.unit===u&&a.date===d),bl=bloqueios().filter(b=>b.unit===u&&b.date===d);
-  let ini=minDe(cf.ini),fim=minDe(cf.fim);
-  ags.forEach(a=>{ini=Math.min(ini,minDe(a.hora));fim=Math.max(fim,minDe(a.hora)+durServ(a))});bl.forEach(b=>{ini=Math.min(ini,minDe(b.hora));fim=Math.max(fim,minDe(b.hora)+b.m)});
-  ini=Math.floor(ini/60)*60;fim=Math.min(1440,Math.ceil(fim/60)*60);
+  // Agenda interna livre (17/11/2026): a equipe pode marcar a qualquer hora do dia. O horário de abrir/fechar de Agenda online vale só para a cliente que marca pelo link.
+  const ini=0,fim=1440;
   const px=m=>(m-ini)/30*PX30,alt=px(fim);
   const horas=[];for(let m=ini;m<fim;m+=60)horas.push(`<span style="top:${px(m)+(m===ini?7:0)}px">${hhmmDe(m)}</span>`);
   const col=p=>{const itens=[...ags.filter(a=>a.pro===p).map(a=>({t:'a',id:a.id,_p:a._p,ini:minDe(a.hora),fim:minDe(a.hora)+durServ(a),a})),
@@ -961,7 +962,7 @@ function vAgenda(){
   const [st,sid,sp]=(S.agSel||'').split(':');
   let detalhe='';
   if(st==='a'){const a=agendaAtiva().find(x=>x.id===sid&&x._p===sp&&x.date===d);if(a&&visUnit(a.unit))detalhe=`<div id="agsel" class="box" style="margin:0 0 12px">${cartaoAg(a)}</div>`}
-  if(st==='b'){const b=bloqueios().find(x=>x.id===sid&&x._p===sp&&x.date===d);if(b)detalhe=`<div id="agsel" class="box" style="margin:0 0 12px"><div class="row"><div class="grow"><b>${esc(b.hora)}–${esc(hhmmDe(minDe(b.hora)+b.m))}</b> <span class="tag warn">${esc(b.motivo||'Fechado')}</span><div class="small muted">${b.pro==='todos'||!b.pro?'Para todos':'Só '+esc(PEOPLE[b.pro]?.n||b.pro)}${b.obs?' · '+esc(b.obs):''}${b.por?' · por '+esc(b.por):''}</div></div><button class="btn sm" data-reabrir="${b.id}" data-pp="${b._p}">Reabrir</button></div></div>`}
+  if(st==='b'){const b=bloqueios().find(x=>x.id===sid&&x._p===sp&&x.date===d);if(b)detalhe=`<div id="agsel" class="box" style="margin:0 0 12px"><div class="row"><div class="grow"><b>${esc(b.hora)}–${esc(hhmmDe(minDe(b.hora)+b.m))}</b> <span class="tag warn">${esc(b.motivo||'Fechado')}</span><div class="small muted">${b.pro==='todos'||!b.pro?'Para todos':'Só '+esc(PEOPLE[b.pro]?.n||b.pro)}${b.obs?' · '+esc(b.obs):''}${b.por?' · por '+esc(b.por):''}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-editblq="${b.id}" data-pp="${b._p}">Editar</button><button class="btn sm" data-reabrir="${b.id}" data-pp="${b._p}">Reabrir</button></div></div></div>`}
   const thaEsc=isAdmin()?(()=>{const u=unitFor(d);return `<div class="onde"><div class="onde-t"><b>Onde a Tháriga atende</b><a href="#" data-thaper="1">Vários dias…</a></div>
     <div class="onde-op"><button type="button" data-v="flo" class="${u==='flo'?'on':''}" data-thadia="flo" aria-pressed="${u==='flo'}"><b>Itaim</b><span>Estúdio Florença</span></button><button type="button" data-v="mai" class="${u==='mai'?'on':''}" data-thadia="mai" aria-pressed="${u==='mai'}"><b>Itaquera</b><span>Tháriga Beauty & Co</span></button></div>
     <div class="onde-st"><i></i><span>${u==='flo'?'Neste dia a marcação online abre só no <b>Itaim</b>. Itaquera fica fechada para você.':'Neste dia a marcação online abre só em <b>Itaquera</b>. O Itaim fica fechado para você.'}</span></div></div>`})():'';
@@ -1217,7 +1218,11 @@ const agonCfg=u=>({...AGON_PADRAO[u],passo:30,dias:21,diasFrente:180,antecH:3,fe
 const durServ=a=>+a.dur>0?+a.dur:(sv(a.serv,a.unit).d||30);
 let secT=0;const convertendo=new Set();
 function agendarSecretaria(){clearTimeout(secT);secT=setTimeout(()=>{sincronizarPublico().catch(e=>guardaErro(e.message));sincronizarComissoes().catch(e=>guardaErro(e.message));converterReservas().catch(e=>guardaErro(e.message))},1500)}
-async function sincronizarPublico(){if(!S.user)return;
+async function copiarClienteNaAgenda(){if(!isAdmin())return;
+  const mIds=new Set(arr(C.mClientes).map(c=>c.id));
+  for(const a of arr(C.mAgenda)){if(a.cliN||mIds.has(a.cli))continue;const c=arr(C.fClientes).find(x=>x.id===a.cli);
+    if(c)await DB.upd('maison/agenda/'+a.id,{cliN:c.n,cliTel:c.tel||''}).catch(e=>guardaErro('copiar cliente: '+e.message))}}
+async function sincronizarPublico(){if(!S.user)return;await copiarClienteNaAgenda();
   const hoje=iso(TODAY);
   for(const u of (isAdmin()?['mai','flo']:['mai'])){const ate=iso(addD(TODAY,diasFrente(agonCfg(u))));
     const pub=(u==='flo'?C.pubFlo:C.pubMai)||{},ocup=pub.ocup||{},deseja={};
@@ -1256,7 +1261,7 @@ function linkHtml(){const L=marcadosPeloLink();if(!L.length)return '';
   return `<div class="box" style="margin-bottom:16px;border-color:var(--berry)"><h2>Marcados pelo link (${L.length})</h2><p class="small muted" style="margin:-4px 0 8px">Já estão na agenda. Confira; se precisar, remarque ou recuse.</p>${L.map(a=>{const c=cli(a.cli),nova=c.origem==='link'&&!anamDe(c.id);
    return `<div class="row" style="align-items:flex-start">${avatarHtml(c)}<div class="grow"><b>${esc(c.n)}</b> ${nova?'<span class="tag warn">Cliente nova</span>':'<span class="tag ok">Já é cliente</span>'}${a.conflito?' <span class="tag warn">Horário em conflito</span>':''}
     <div class="small">${esc(sv(a.serv,a.unit).n)}</div><div class="small muted">${uTag(a.unit)} ${esc(diaLongo(a.date))} · ${esc(a.hora)} · ${esc(PEOPLE[a.pro]?.n||'')} · ${esc(c.tel||'')}</div>${a.obsLink?`<div class="small" style="margin-top:2px">“${esc(a.obsLink)}”</div>`:''}
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn sm p" data-lkok="${a.id}" data-pp="${a._p}">Ok, vi</button><button class="btn sm" data-lkrem="${a.id}" data-pp="${a._p}">Remarcar</button><button class="btn sm" data-lkrec="${a.id}" data-pp="${a._p}">Recusar</button>${nova?`<button class="btn sm" data-lkfi="${c.id}">Enviar ficha</button>`:''}</div></div></div>`}).join('')}</div>`}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn sm p" data-lkzap="${a.id}" data-pp="${a._p}">Confirmar</button><button class="btn sm" data-lkrem="${a.id}" data-pp="${a._p}">Remarcar</button><button class="btn sm" data-lkrec="${a.id}" data-pp="${a._p}">Recusar</button>${nova?`<button class="btn sm" data-lkfi="${c.id}">Enviar ficha</button>`:''}</div></div></div>`}).join('')}</div>`}
 const lkVisto=(id,p)=>DB.upd(p+'/agenda/'+id,{visto:true}).catch(e=>guardaErro(e.message));
 function lkRecusar(id,p){const a=agenda().find(x=>x.id===id&&x._p===p);if(!a)return;const c=cli(a.cli),u=U[a.unit];
   const txt=`Oi, ${c.n.split(' ')[0]}! Aqui é ${u.de} ${u.n}. Poxa, infelizmente não conseguimos te atender ${diaLongo(a.date).toLowerCase()} às ${a.hora}. Posso te oferecer [escreva aqui outro dia e hora]? Desculpa o transtorno 💛\n\n${linhaEndereco(a.unit)}`;
@@ -2268,7 +2273,7 @@ function render(){
   bindSeg();
   // As caixas com rolagem não podem voltar ao topo a cada toque: guardam e devolvem a posição.
   main.querySelectorAll('[data-tlscroll]').forEach(el=>{const k=el.dataset.tlscroll,top=S.rolagem&&S.rolagem[k];
-    if(top!=null)el.scrollTop=top;else{const e=el.querySelector('.tl-ev'),ini=+el.dataset.tlini;el.scrollTop=e?Math.max(0,e.offsetTop-60):0}
+    if(top!=null)el.scrollTop=top;else{const e=el.querySelector('.tl-ev'),ini=+el.dataset.tlini;el.scrollTop=e?Math.max(0,e.offsetTop-60):Math.max(0,(420-ini)/30*PX30-8)}
     el.onscroll=()=>{(S.rolagem=S.rolagem||{})[k]=el.scrollTop}});
   const lvr=main.querySelector('.lv-rol');if(lvr){lvr.scrollTop=S.rolagemLv||0;lvr.onscroll=()=>{S.rolagemLv=lvr.scrollTop}}
   const rt=document.getElementById('retry');if(rt)rt.onclick=()=>{S.erros={};comecarLeituras()};
@@ -2284,6 +2289,7 @@ function render(){
     render()});
   main.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>concluir(b.dataset.done,b.dataset.p));
   main.querySelectorAll('[data-lkok]').forEach(b=>b.onclick=()=>lkVisto(b.dataset.lkok,b.dataset.pp));
+  main.querySelectorAll('[data-lkzap]').forEach(b=>b.onclick=()=>{const a=agenda().find(x=>x.id===b.dataset.lkzap&&x._p===b.dataset.pp);if(a){lkVisto(a.id,a._p);confirmarAg(a)}});
   main.querySelectorAll('[data-lkrem]').forEach(b=>b.onclick=()=>{lkVisto(b.dataset.lkrem,b.dataset.pp);remarcarAg(b.dataset.lkrem,b.dataset.pp)});
   main.querySelectorAll('[data-lkrec]').forEach(b=>b.onclick=()=>lkRecusar(b.dataset.lkrec,b.dataset.pp));
   main.querySelectorAll('[data-lkfi]').forEach(b=>b.onclick=()=>enviarLinkAnamnese(b.dataset.lkfi));
@@ -2303,6 +2309,8 @@ function render(){
     if(gr&&gr.estado==='fechado'){toast('Já está fechado. Use "Reabrir" na lista abaixo.');return}
     if(gr&&gr.estado==='cheio'){toast('Este horário já está cheio de atendimentos.');return}
     fecharHorarios({data:d,unit:u,hora:h,fim:hhmmDe(minDe(h)+30)})});
+  main.querySelectorAll('[data-editblq]').forEach(b=>b.onclick=()=>{const x=bloqueios().find(y=>y.id===b.dataset.editblq&&y._p===b.dataset.pp);if(!x)return;
+    fecharHorarios({edit:{id:x.id,p:x._p},data:x.date,unit:x.unit,hora:x.hora,fim:hhmmDe(minDe(x.hora)+x.m),pro:x.pro,motivo:x.motivo,obs:x.obs})});
   main.querySelectorAll('[data-reabrir]').forEach(b=>b.onclick=()=>reabrirHorario(b.dataset.reabrir,b.dataset.pp));
   main.querySelectorAll('[data-lvpro]').forEach(b=>b.onclick=()=>{S.lvPro=b.dataset.lvpro;render()});
   const lvs=document.getElementById('lvserv');if(lvs)lvs.onchange=()=>{S.lvServ=lvs.value;S.lvSel=new Set();render()};
