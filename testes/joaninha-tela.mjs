@@ -25,7 +25,23 @@ export const push=(r,v)=>{const n=ref(null,[r.path,'-Teste'+(++seq)].join('/'));
 export const remove=async r=>{write(r.path,null);notify();};
 export const runTransaction=async(r,f)=>{const value=f(copy(read(r.path)));if(value!==undefined){write(r.path,value);notify();}return {committed:value!==undefined,snapshot:snap(r.path)};};
 `;
-const auth=`const user={uid:'U1',email:'teste@example.invalid',getIdToken:async()=> 'token-ficticio'};export const getAuth=()=>({currentUser:user});export const onAuthStateChanged=(a,f)=>{setTimeout(()=>f(user),0);return()=>{};};export const signInWithEmailAndPassword=async()=>({user});export const sendPasswordResetEmail=async()=>{};export const signOut=async()=>{};`;
+const auth=`const user={uid:'U1',email:'teste@example.invalid',getIdToken:async()=> 'token-ficticio'};
+const conta={currentUser:user},ouvir=new Set();
+window.__sairPrime=()=>{conta.currentUser=null;for(const fn of ouvir)fn(null);};
+export const getAuth=()=>conta;
+export const onAuthStateChanged=(a,f)=>{ouvir.add(f);setTimeout(()=>f(conta.currentUser),0);return()=>ouvir.delete(f);};
+export const signInWithEmailAndPassword=async()=>({user});
+export const sendPasswordResetEmail=async()=>{};
+export const signOut=async()=>window.__sairPrime();`;
+const orientacaoPrime = {
+ id:'tarefa-ficticia', casoId:'C1', responsavel:'grazi', cliente:'Cliente fictício Prime',
+ titulo:'Revisar pendência do instrumento', instrucoes:'Conferir correções e registrar resultado.',
+ prioridade:'alta', origem:'whatsapp', categoria:'minuta', orientadaEm:'2026-08-01T12:00:00Z',
+ status:'aberta', confianca:'confirmada', solicitante:'shirley', revisao:1,
+ compromissoId:'evento-ficticio', documentos:['Minuta fictícia'],
+ historico:{o1:{por:'shirley',em:'2026-08-01T12:00:00Z',canal:'chatgpt',acao:'criar'}}
+};
+
 let contadorMinutas=0,contadorCalendar=0,contadorJuridico=0,contadorPlanos=0;const erros=[];
 const assinaturaTeste=new Date(Date.now()+86400000).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})+'T14:00';
 async function configurar(context){
@@ -51,6 +67,11 @@ async function configurar(context){
    return rota.fulfill({status:200,contentType:'application/javascript',body});
   }
   if(url.origin===servidor.url){
+   if(url.pathname==='/api/central-prime'){
+    assert.equal(rota.request().headers().authorization,'Bearer token-ficticio');
+    const corpo=url.searchParams.get('acao')==='tarefa'?{tarefa:orientacaoPrime}:{pessoa:'shirley',tarefas:[orientacaoPrime],casos:[]};
+    return rota.fulfill({status:200,contentType:'application/json',body:JSON.stringify(corpo)});
+   }
    if(url.pathname==='/api/perguntar-joaninha'&&url.searchParams.get('acao')==='frase-dia'){
     return rota.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'}),frase:'Seu cuidado transforma pequenos passos em grandes conquistas.',origem:'ia'})});
    }
@@ -182,5 +203,20 @@ try{
  assert.equal(await celular.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await celular.screenshot({path:join(AQUI,'saida','joaninha-juridico-celular.png'),fullPage:false});
  assert.deepEqual(erros,[],'erros de script: '+erros.join('; '));
+ // A integração aparece somente em áreas da equipe e funciona no celular.
+ await celular.locator('.prime-joaninha').getByRole('button',{name:/Revisar pendência do instrumento/}).click();
+ const detalhe=celular.getByRole('dialog',{name:'Revisar pendência do instrumento'});
+ await detalhe.waitFor();
+ assert.match(await detalhe.innerText(),/Conferir correções e registrar resultado/);
+ assert.match(await detalhe.innerText(),/Minuta fictícia/);
+ const dialogo=await detalhe.boundingBox();assert.ok(dialogo.width<=390);
+ await detalhe.getByRole('button',{name:'Abrir caso',exact:true}).click();
+ await celular.locator('.signature-processo [data-prime-caso]').getByText('Revisar pendência do instrumento').waitFor();
+ await celular.evaluate(()=>{window.signatureVoltar();window.cdc2VerNotasAba('grazi');});
+ await celular.locator('#prime-notas').getByText('Revisar pendência do instrumento').waitFor();
+ await celular.evaluate(()=>window.__sairPrime());
+ await celular.locator('#prime-notas').waitFor({state:'hidden'});
+ assert.equal(await celular.locator('body').getByText('Cliente fictício Prime').count(),0);
+ console.log('ok: tarefa privada no Bloco de Notas, na ficha e na Joaninha, responsiva e removida na saída.');
  console.log('Joaninha validada no index.html real sem serviços de produção.');
 }finally{await browser.close();servidor.close();}
