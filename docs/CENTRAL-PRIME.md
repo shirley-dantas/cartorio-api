@@ -98,6 +98,10 @@ O iZap continua sendo a fonte de leitura para o Radar. Selecione o plugin Centra
 
 ## Revisão, implantação e reversão
 
+### Resultado da homologação
+
+No ambiente separado, o ChatGPT autenticou a conta de teste, consultou o caso fictício Inventário Alfa e registrou uma orientação para Grazi. A API retornou a orientação vinculada ao caso e Shirley confirmou que a tarefa apareceu no Bloco de Notas da conta de teste da Grazi. A implantação oficial exige a revisão abaixo, incluindo a migração dos clientes legados que gravam casos e minutas sem autenticação.
+
 - **Antes de produção.** As regras legadas versionadas permitem leitura e escrita públicas em caminhos como `/casos` e `/entrada`. Alguns escritores antigos dependem disso. O painel usa esses caminhos para renderizar a interface em que as contas autenticadas trabalham. Antes de ativar com dados reais, migre os escritores identificados em [FIREBASE.md](../FIREBASE.md), feche os caminhos legados que contêm dados sigilosos, revise a renderização de dados desses caminhos e valide as regras efetivas no Firebase. Confirme com a equipe quais dados podem ser compartilhados com o ChatGPT conforme o sigilo notarial e a LGPD.
 - **Implantação após aprovação.** Atualize as regras revisadas e as variáveis no ambiente autorizado. Valide com as contas de Shirley e Grazi, um caso fictício, a orientação no plugin, a fila de caso ambíguo, o histórico, a Agenda e a conclusão. Acompanhe o registro de mutações em `/central-prime/operacoes` pelo console restrito. Conserve uma cópia da versão anterior das regras e do deploy.
 - **Reversão.** Defina `CENTRAL_PRIME_MCP_ATIVO=0` e reimplante para interromper o plugin. Em implantações antigas de GPT Actions, remova `CENTRAL_PRIME_CHATGPT_CHAVE`. Para parar a integração inteira, defina `CENTRAL_PRIME_ATIVA=0` e reimplante. Se necessário, desative a conta técnica e reverta a Vercel para a versão anterior. Preserve `/central-prime` e seus históricos. Antes de restaurar regras antigas, confirme que o Firebase volta a negar acesso a essa raiz. Nenhuma etapa de reversão requer apagar dados.
