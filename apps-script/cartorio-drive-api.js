@@ -454,7 +454,7 @@ function chaveTipo(tipo) {
 function buscarModeloAprendido(tipo) {
   try {
     const chave = chaveTipo(tipo);
-    const response = UrlFetchApp.fetch(FIREBASE_URL + "/modelos/" + chave + ".json", { muteHttpExceptions: true });
+    const response = firebaseFetchOperacional("/modelos/" + chave, { muteHttpExceptions: true });
     const data = JSON.parse(response.getContentText());
     if (data && data.texto) return data;
     return null;
@@ -478,7 +478,7 @@ function salvarModeloAprendido(tipo, texto, nomeCaso) {
   try {
     const chave = chaveTipo(tipo);
     const truncou = texto.length > MODELO_APRENDIDO_MAX_CHARS;
-    UrlFetchApp.fetch(FIREBASE_URL + "/modelos/" + chave + ".json", {
+    firebaseFetchOperacional("/modelos/" + chave, {
       method: "put",
       contentType: "application/json",
       payload: JSON.stringify({
@@ -728,7 +728,7 @@ function limparGatilhosOrfaosDeMinuta() {
 
 function agendarContinuacaoMinuta(jobId, estado) {
   limparGatilhosOrfaosDeMinuta();
-  UrlFetchApp.fetch(FIREBASE_URL + "/geracao-estado/" + jobId + ".json", {
+  firebaseFetchOperacional("/geracao-estado/" + jobId, {
     method: "put",
     contentType: "application/json",
     payload: JSON.stringify(estado),
@@ -771,10 +771,10 @@ function continuarGeracaoMinuta(e) {
   var jobId = props.getProperty(chave);
   if (!jobId) return; // gatilho órfão (propriedade já consumida, ou evento sem triggerUid) — nada a fazer
   props.deleteProperty(chave);
-  var url = FIREBASE_URL + "/geracao-estado/" + jobId + ".json";
-  var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  var caminho = "/geracao-estado/" + jobId;
+  var response = firebaseFetchOperacional(caminho, { muteHttpExceptions: true });
   var estado = JSON.parse(response.getContentText());
-  UrlFetchApp.fetch(url, { method: "delete", muteHttpExceptions: true });
+  firebaseFetchOperacional(caminho, { method: "delete", muteHttpExceptions: true });
   if (!estado) return; // estado sumiu (não devia acontecer) — sem ele não tem como continuar
   processarRodadaMinuta(jobId, estado);
 }
@@ -879,7 +879,7 @@ function finalizarGeracaoMinuta(jobId, estado, truncada) {
     var achadosAuditoria = auditarMinuta(parsed.minuta, estado.documentosTexto);
     var patchCaso = { driveUrl: docResult.folderUrl, docUrl: docResult.url };
     patchCaso.auditoria = {status:achadosAuditoria!==null?"concluida":"pendente",provedor:"openai",achados:achadosAuditoria||[],atualizado:new Date().toISOString()};
-    UrlFetchApp.fetch(FIREBASE_URL + "/casos/" + estado.casoId + ".json", {
+    firebaseFetchOperacional("/casos/" + estado.casoId, {
       method: "patch",
       contentType: "application/json",
       payload: JSON.stringify(patchCaso),
@@ -1101,8 +1101,8 @@ function extrairTextoArquivoJob(dados) {
 }
 
 function salvarJobFirebase(jobId, resultado) {
-  UrlFetchApp.fetch(
-    FIREBASE_URL + "/jobs/" + jobId + ".json",
+  firebaseFetchOperacional(
+    "/jobs/" + jobId,
     {
       method: "put",
       contentType: "application/json",
@@ -1118,6 +1118,7 @@ function doPost(e) {
   try {
     var dados = JSON.parse(e.postData.contents);
     var acao = dados.acao || "criar-pasta";
+    if (!autorizarDriveOperacional(acao, dados)) return resp({ ok: false, erro: "Não autorizado." });
     if (acao === "criar-pasta") return criarPasta(dados);
     if (acao === "excluir-pasta") return excluirPasta(dados);
     if (acao === "salvar-arquivo") return salvarArquivo(dados);
@@ -1376,18 +1377,86 @@ var MIMES_LEITURA_IA = ["application/pdf", "image/jpeg", "image/png", "image/gif
 var CLIENTE_MAX_BYTES = 10 * 1024 * 1024;
 var CLIENTE_MAX_ARQUIVOS = 80;
 
+// O login técnico é ativado pelas propriedades do script. A mesma decisão
+// também protege a porta HTTP: um chamador público não pode usá-la para agir
+// com as permissões da conta de serviço.
+function firebaseConfigOperacional() {
+  var props = PropertiesService.getScriptProperties();
+  var apiKey = props.getProperty("CARTORIO_FIREBASE_API_KEY");
+  var email = props.getProperty("CARTORIO_FIREBASE_EMAIL");
+  var senha = props.getProperty("CARTORIO_FIREBASE_SENHA");
+  if (!apiKey && !email && !senha) return null;
+  var autorizados = String(props.getProperty("CARTORIO_PAINEL_UIDS") || "").split(",").map(function (v) { return v.trim(); }).filter(Boolean);
+  var segredo = props.getProperty("CARTORIO_INTERNO_SEGREDO");
+  if (!apiKey || !email || !senha || !segredo || autorizados.length !== 2 || autorizados[0] === autorizados[1] ||
+      autorizados.some(function (uid) { return !/^[\w-]{8,128}$/.test(uid); })) {
+    throw new Error("Configuração de acesso operacional incompleta.");
+  }
+  return { apiKey: apiKey, email: email, senha: senha, autorizados: autorizados, segredo: segredo };
+}
+
+function firebaseIdentidadeOperacional(cfg, acao, dados) {
+  var resposta = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:" + acao + "?key=" + encodeURIComponent(cfg.apiKey), {
+    method: "post", contentType: "application/json", payload: JSON.stringify(dados), muteHttpExceptions: true, followRedirects: false
+  });
+  if (resposta.getResponseCode() !== 200) return null;
+  return JSON.parse(resposta.getContentText());
+}
+
+function autorizarDriveOperacional(acao, dados) {
+  var cfg = firebaseConfigOperacional();
+  if (!cfg) return true;
+  // As ações do cliente conferem no próprio handler o código privado do link.
+  if (["cliente-arquivo", "cliente-dados", "cliente-ler", "cliente-remover", "pagamento-arquivo",
+       "pagamento-concluir", "pagamento-remover", "orcamento-aprovar"].indexOf(acao) !== -1) return true;
+  if (acao === "entrada-receber") return true; // entradaReceber confere seu segredo próprio
+  if (segredoIgual(dados.cartorioInternoSegredo, cfg.segredo)) return true;
+  var token = String(dados.cartorioIdToken || "");
+  if (token.length > 8192 || !/^[A-Za-z0-9_.-]+$/.test(token)) return false;
+  var d = firebaseIdentidadeOperacional(cfg, "lookup", { idToken: token });
+  var conta = d && d.users && d.users[0];
+  return !!conta && !conta.disabled && cfg.autorizados.indexOf(conta.localId) !== -1;
+}
+
+function firebaseTokenOperacional(cfg) {
+  var cache = CacheService.getScriptCache();
+  // A chave de cache muda junto com a conta ou a senha, inclusive numa rotação.
+  var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [cfg.apiKey, cfg.email, cfg.senha].join("\n"));
+  var chave = "cartorio-fb-" + Utilities.base64EncodeWebSafe(hash);
+  var existente = cache.get(chave);
+  if (existente) return existente;
+  var d = firebaseIdentidadeOperacional(cfg, "signInWithPassword", { email: cfg.email, password: cfg.senha, returnSecureToken: true });
+  var segundos = d ? Number(d.expiresIn) : 0;
+  if (!d || !d.idToken || !Number.isFinite(segundos) || segundos <= 0) throw new Error("O Firebase não aceitou a conta técnica.");
+  if (segundos > 90) cache.put(chave, d.idToken, Math.min(21000, segundos - 90));
+  return d.idToken;
+}
+
+function firebaseUrlOperacional(caminho, token) {
+  // A URL do Firebase permanece fixa e o token nunca é enviado ao Drive ou a outro host.
+  return FIREBASE_URL + caminho + ".json" + (token ? "?auth=" + encodeURIComponent(token) : "");
+}
+
+function firebaseFetchOperacional(caminho, opcoes) {
+  var cfg = firebaseConfigOperacional();
+  var token = cfg ? firebaseTokenOperacional(cfg) : "";
+  return UrlFetchApp.fetch(firebaseUrlOperacional(caminho, token), Object.assign({}, opcoes, { followRedirects: false }));
+}
+
 function firebaseLer(caminho) {
-  var r = UrlFetchApp.fetch(FIREBASE_URL + caminho + ".json", { muteHttpExceptions: true });
+  var r = firebaseFetchOperacional(caminho, { muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) return undefined;
   return JSON.parse(r.getContentText());
 }
 // Várias leituras numa viagem só (uma por vez, cada uma somava quase um segundo).
 function firebaseLerVarios(caminhos) {
-  var reqs = caminhos.map(function (c) { return { url: FIREBASE_URL + c + ".json", muteHttpExceptions: true }; });
+  var cfg = firebaseConfigOperacional();
+  var token = cfg ? firebaseTokenOperacional(cfg) : "";
+  var reqs = caminhos.map(function (c) { return { url: firebaseUrlOperacional(c, token), muteHttpExceptions: true, followRedirects: false }; });
   return UrlFetchApp.fetchAll(reqs).map(function (r) { return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : undefined; });
 }
 function firebaseGravar(metodo, caminho, obj) {
-  return UrlFetchApp.fetch(FIREBASE_URL + caminho + ".json", {
+  return firebaseFetchOperacional(caminho, {
     method: metodo, contentType: "application/json", payload: JSON.stringify(obj), muteHttpExceptions: true
   });
 }
@@ -1627,14 +1696,14 @@ function entradaAtribuir(dados) {
   var r = painelArquivoInterno({ casoId: casoId, nomeArquivo: e.reg.nome, mimetype: e.reg.mime, base64: Utilities.base64Encode(arquivo.getBlob().getBytes()) });
   if (!r.ok) return resp(r);   // se falhou, o arquivo continua na entrada para tentar de novo
   try { arquivo.setTrashed(true); } catch (x) { /* a cópia na pasta do caso já existe */ }
-  UrlFetchApp.fetch(FIREBASE_URL + "/entrada/" + e.chave + ".json", { method: "delete", muteHttpExceptions: true });
+  firebaseFetchOperacional("/entrada/" + e.chave, { method: "delete", muteHttpExceptions: true });
   return resp(r);
 }
 
 function entradaDescartar(dados) {
   var e = entradaDoPainel(dados); if (e.erro) return resp({ ok: false, erro: e.erro });
   try { DriveApp.getFileById(e.id).setTrashed(true); } catch (x) { /* já não estava lá */ }
-  var r = UrlFetchApp.fetch(FIREBASE_URL + "/entrada/" + e.chave + ".json", { method: "delete", muteHttpExceptions: true });
+  var r = firebaseFetchOperacional("/entrada/" + e.chave, { method: "delete", muteHttpExceptions: true });
   if (r.getResponseCode() >= 300) return resp({ ok: false, erro: "O banco recusou a remoção (" + r.getResponseCode() + ")." });
   return resp({ ok: true });
 }
@@ -1735,7 +1804,7 @@ function clienteRemover(dados) {
   if (!doc || doc.origem !== "link do cliente") return resp({ ok: false, erro: "Documento não encontrado." });
   var id = extrairIdArquivo(doc.link);
   if (id && doc.selo && doc.selo === seloDoArquivo(docKey, id)) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* já não estava lá */ } }
-  var r = UrlFetchApp.fetch(FIREBASE_URL + caminho + ".json", { method: "delete", muteHttpExceptions: true });
+  var r = firebaseFetchOperacional(caminho, { method: "delete", muteHttpExceptions: true });
   if (r.getResponseCode() >= 300) return resp({ ok: false, erro: "O banco recusou a remoção (" + r.getResponseCode() + ")." });
   try { var cont = firebaseLer("/pedidos/" + ctx.token + "/contagem/_total"); if (Number(cont) > 0) firebaseGravar("patch", "/pedidos/" + ctx.token + "/contagem", { _total: Number(cont) - 1 }); } catch (e) { /* só um contador */ }
   return resp({ ok: true });
@@ -1882,7 +1951,7 @@ function clienteExcluir(dados) {
       arquivo = "sem selo"; // registro antigo ou forjado: sai do card, mas o Drive não é tocado
     }
   }
-  var r = UrlFetchApp.fetch(FIREBASE_URL + caminho + ".json", { method: "delete", muteHttpExceptions: true });
+  var r = firebaseFetchOperacional(caminho, { method: "delete", muteHttpExceptions: true });
   if (r.getResponseCode() >= 300) return resp({ ok: false, erro: "O banco recusou a exclusão (" + r.getResponseCode() + ")." });
   return resp({ ok: true, arquivo: arquivo });
 }

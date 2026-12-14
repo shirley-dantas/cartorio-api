@@ -3288,6 +3288,27 @@ window._db = db;
 window._fbUtils = { ref, update };
 
 const GAS_URL='https://script.google.com/macros/s/AKfycbz6NoiizP5ThvPWZ1ZZ_HAvJworawPrmfzCAXyCfY2n9oB8Qx4oFfYw0trGgm5liXHY/exec';
+// As ações internas recebem o token da sessão. As páginas dos clientes
+// continuam usando o código privado do link, validado pelo Apps Script.
+async function fetchDriveOperacional(url, opcoes){
+  const token=await auth.currentUser?.getIdToken?.();
+  if(!token||opcoes?.method!=='POST'||typeof opcoes.body!=='string')return fetch(url,opcoes);
+  return fetch(url,{...opcoes,body:JSON.stringify({...JSON.parse(opcoes.body),cartorioIdToken:token})});
+}
+async function fetchApiOperacional(url, opcoes){
+  const token=await auth.currentUser?.getIdToken?.();
+  if(!token)return fetch(url,opcoes);
+  const headers=new Headers(opcoes?.headers);
+  headers.set('Authorization','Bearer '+token);
+  return fetch(url,{...opcoes,headers});
+}
+async function fetchFirebaseOperacional(url, opcoes){
+  const token=await auth.currentUser?.getIdToken?.();
+  if(!token)return fetch(url,opcoes);
+  const destino=new URL(url);
+  destino.searchParams.set('auth',token);
+  return fetch(destino.href,{...opcoes,redirect:'error'});
+}
 
 // O Apps Script, quando cai (fora do ar, precisando de nova autorização, ou o
 // próprio Google interrompendo a execução), não devolve um erro em JSON — devolve
@@ -3314,14 +3335,14 @@ async function sincronizarEventoCalendar(id,caso,opcoes={}){
   try{
     if(!caso.agendado){
       if(caso.calendarEventId){
-        const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'excluir-evento-calendar',eventId:caso.calendarEventId})});
+        const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'excluir-evento-calendar',eventId:caso.calendarEventId})});
         const data=await lerRespostaCalendar(r);
         if(!data.ok){avisar('Erro ao remover evento do Calendar: '+(data.erro||'motivo desconhecido'));return;}
         update(ref(db,`casos/${id}`),{calendarEventId:''});
       }
       return;
     }
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({
       acao:'sincronizar-evento-calendar',
       nome:caso.nome,tipo:caso.tipo,
       dataHora:caso.agendado,
@@ -4858,7 +4879,7 @@ window.salvarEditarAgenda=async function(){
 async function sincronizarEventoSegundaParte(id,caso){
   const sp=caso.segundaParte||{};
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({
       acao:'sincronizar-evento-calendar',
       nome:`${caso.nome} — assinatura de ${sp.quem||'segunda parte'}`,tipo:caso.tipo,
       dataHora:sp.data,
@@ -6083,7 +6104,7 @@ window.signatureAnexarCertidao=async function(id,input){
  let salvo=false;
  try{
   await enfileirarLeituraDocumento(async()=>{
-   const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'painel-arquivo',casoId:id,nomeArquivo:file.name,mimetype:String(file.type||'').toLowerCase(),base64:await soltePara64(file)})}),j=await r.json();
+   const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'painel-arquivo',casoId:id,nomeArquivo:file.name,mimetype:String(file.type||'').toLowerCase(),base64:await soltePara64(file)})}),j=await r.json();
    if(!j?.ok)throw new Error(j?.erro||'Não foi possível enviar o arquivo.');salvo=true;
    if(!/^[A-Za-z0-9_-]{1,120}$/.test(j.docKey||''))throw new Error('O envio não informou o identificador do documento.');
    const gravado=await runTransaction(ref(db,'casos/'+id+'/documentos/'+j.docKey),doc=>doc?{...doc,certidaoServico:servico,certidaoSujeito:sujeito,certidaoNome:nome}:undefined);
@@ -6581,7 +6602,7 @@ window.excluirPastaDrive=async function(id,btn){
   const restaurar=()=>{if(btn){btn.disabled=false;btn.innerHTML=antes;}};
   if(btn){btn.disabled=true;btn.innerHTML='<i class="ti ti-loader-2"></i> Excluindo…';}
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({
       acao:'excluir-pasta',folderUrl:c.driveUrl
     })});
     const d=await r.json();
@@ -6613,7 +6634,7 @@ window.criarPastaDrive=async function(id){
   if(btn){btn.disabled=true;btn.innerHTML='<i class="ti ti-loader-2"></i> Criando…';}
   const restaurar=()=>{if(btn){btn.disabled=false;btn.innerHTML=antes;}};
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({
       acao:'criar-pasta',nome:c.nome,tipo:c.tipo||''
     })});
     const d=await r.json();
@@ -6719,7 +6740,7 @@ window.spSalvarComData=async function(){
   const btn=document.querySelector('#sp-pergunta-area .btn-gerar');if(btn)btn.disabled=true;
   let calendarEventId=null;
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({
       acao:'sincronizar-evento-calendar',
       nome:`${c.nome} — assinatura de ${quem}`,tipo:c.tipo,
       dataHora,descricao:`Assinatura da segunda parte (${quem}) do caso ${c.nome}.`,
@@ -6931,7 +6952,7 @@ window.abrirMinuta=async function(id){
   document.getElementById('modal-minuta').classList.add('open');
 
   try {
-    const snap=await fetch(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/documentos.json`);
+    const snap=await fetchFirebaseOperacional(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/documentos.json`);
     const docs=await snap.json();
     const linhas=[];
     if(c.obs) linhas.push('=== INFORMAÇÕES DO CASO ===\n'+c.obs);
@@ -7094,7 +7115,7 @@ window.iniciarPerguntasMinuta=async function(){
     // corrigir uma resposta não pode custar redigitar todas as outras.
     let salvas={};
     try{
-      const snap=await fetch(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/questionario.json`);
+      const snap=await fetchFirebaseOperacional(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/questionario.json`);
       const d=await snap.json();
       if(d&&typeof d==='object')salvas=d;
     }catch{}
@@ -7328,7 +7349,7 @@ window.marcarModeloDoCaso=async function(id){
   if(!c||!c.docUrl){alert('Este caso ainda não tem uma minuta gerada.');return;}
   if(!confirm(`Marcar a minuta atual de "${c.nome}" como o modelo de referência do tipo "${c.tipo||'não definido'}"?\n\nAs próximas minutas desse tipo passam a seguir esta como referência de estrutura e estilo — troca o modelo anterior, se houver.`))return;
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'marcar-modelo',docUrl:c.docUrl,tipo:c.tipo,nome:c.nome})});
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'marcar-modelo',docUrl:c.docUrl,tipo:c.tipo,nome:c.nome})});
     const d=await r.json();
     if(d&&d.ok){
       alert('Modelo atualizado! As próximas minutas deste tipo vão seguir esta como referência.');
@@ -7588,7 +7609,7 @@ async function carregarHistoricoAtendimento(id){
   const el=document.getElementById('atend-historico');
   el.innerHTML='<div style="font-size:12px;color:#AEAEB2;padding:8px 0">Carregando histórico...</div>';
   try{
-    const snap=await fetch(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/historico.json`);
+    const snap=await fetchFirebaseOperacional(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/historico.json`);
     const data=await snap.json();
     const lista=data?Object.entries(data).sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||'')):[];
     if(!lista.length){el.innerHTML='<div style="font-size:12px;color:#AEAEB2;padding:8px 0">Nenhum atendimento registrado ainda.</div>';return;}
@@ -7980,7 +8001,7 @@ async function extrairArquivo(file,preservarIntegral,onStatus){
   const jobId=Date.now()+'-'+Math.random().toString(36).slice(2,8);
   // Fogo-e-esquece: não espera a resposta do Apps Script (documento longo
   // pode levar minutos) — só dispara e passa a perguntar pro Firebase.
-  fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'extrair-texto-arquivo',jobId,base64,mimetype:alvo.type,nomeArquivo:file.name,preservarIntegral})}).catch(()=>{});
+  fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'extrair-texto-arquivo',jobId,base64,mimetype:alvo.type,nomeArquivo:file.name,preservarIntegral})}).catch(()=>{});
   if(onStatus)onStatus(`Lendo "${file.name}"…`);
   let d;
   try{
@@ -8092,7 +8113,7 @@ async function iniciarMinutaPendente(casoId,modo,pedido){
   const solicitacaoId=crypto.randomUUID();
   const registro={jobId:'joaninha-'+solicitacaoId};
   registroMinutaPendente(casoId,modo,registro);
-  const r=await fetch('/api/iniciar-minuta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...pedido,casoId,solicitacaoId})});
+  const r=await fetchApiOperacional('/api/iniciar-minuta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...pedido,casoId,solicitacaoId})});
   const d=await r.json();
   if(!r.ok&&[400,401,403,405].includes(r.status)&&!d.jobId){registroMinutaPendente(casoId,modo,null);throw new Error(d.erro||'O pedido não foi aceito.');}
   if(d.jobId&&d.jobId!==registro.jobId)throw new Error('O identificador de execução não foi confirmado. Confira o acompanhamento antes de repetir.');
@@ -8110,7 +8131,7 @@ async function aguardarJobFirebase(jobId,onTick,opcoes={}){
       if(r.ok){const d=await r.json();if(d&&d.status==='done')return d;}
     }catch(_){}
     if(opcoes.minuta&&i%5===0)try{
-      const r=await fetch(base+'/geracao-estado/'+encodeURIComponent(jobId)+'/rodadas.json',{signal:AbortSignal.timeout(10000)});
+      const r=await fetchFirebaseOperacional(base+'/geracao-estado/'+encodeURIComponent(jobId)+'/rodadas.json',{signal:AbortSignal.timeout(10000)});
       if(r.ok){const n=await r.json();if(Number.isInteger(n)&&n>=0&&n<=6)rodadas=Math.max(rodadas,n);}
     }catch(_){}
     if(onTick)onTick(i,{segundos:(Date.now()-inicio)/1000,rodadas});
@@ -8190,7 +8211,7 @@ window.gerarReeditar=async function(){
       // Sem minuta pronta anexada: comportamento de antes (documentos já salvos no card)
       if(c.docUrl) minutaAtualUrlAuto=c.docUrl;
       try{
-        const snap=await fetch(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/documentos.json`);
+        const snap=await fetchFirebaseOperacional(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/documentos.json`);
         const docs=await snap.json();
         const linhas=[];
         if(c.obs) linhas.push('=== INFORMAÇÕES DO CASO ===\n'+c.obs);
@@ -8313,7 +8334,7 @@ window.gerarAnalise=async function(){
     // valor venal enviada pelo WhatsApp) nunca chegava à IA, mesmo salvo no
     // caso havia muito tempo.
     try{
-      const snapDocsCaso=await fetch(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/documentos.json`);
+      const snapDocsCaso=await fetchFirebaseOperacional(`https://painel-cartorio-default-rtdb.firebaseio.com/casos/${id}/documentos.json`);
       const docsCaso=await snapDocsCaso.json();
       if(docsCaso && typeof docsCaso==='object'){
         Object.values(docsCaso).forEach(d=>{
@@ -8416,7 +8437,7 @@ window.excluirCaso=function(id){
   if(confirm('Tem certeza que deseja excluir este caso? Esta ação não pode ser desfeita.')){
     const c=casos[id];
     if(c&&c.calendarEventId){
-      fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'excluir-evento-calendar',eventId:c.calendarEventId})}).catch(()=>{});
+      fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'excluir-evento-calendar',eventId:c.calendarEventId})}).catch(()=>{});
     }
     remove(ref(db,'casos/'+id));
   }
@@ -8718,7 +8739,7 @@ if(joaninhaInstancia.disponivel){
             patch.agendado_desc=corpo.slice(0,120);
           }else{
             try{
-              const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({
+              const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({
                 acao:'sincronizar-evento-calendar',
                 nome:`Pendência: ${c.nome}`,
                 dataHora:dataFormatada,
@@ -13750,7 +13771,7 @@ async function solteUm(casoId,it,file){
   return enfileirarLeituraDocumento(async()=>{
   it.estado='enviando'; solteAtualizar(casoId);
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'painel-arquivo',casoId,nomeArquivo:file.name,mimetype:String(file.type||'').toLowerCase(),base64:await soltePara64(file)})});
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'painel-arquivo',casoId,nomeArquivo:file.name,mimetype:String(file.type||'').toLowerCase(),base64:await soltePara64(file)})});
     soltePreencher(casoId,it,await r.json());
   }catch(e){ it.estado='erro'; it.msg='Erro de conexão com o Drive: '+((e&&e.message)||e); }
   solteAtualizar(casoId);
@@ -13814,7 +13835,7 @@ window.renomearDocCard=function(casoId,docKey){
   b.onclick=async()=>{
     b.disabled=true; b.textContent='Salvando…';
     try{
-      const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'painel-renomear',casoId,docKey,tipo:document.getElementById('dn-tipo').value,pessoa:document.getElementById('dn-pessoa').value})});
+      const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'painel-renomear',casoId,docKey,tipo:document.getElementById('dn-tipo').value,pessoa:document.getElementById('dn-pessoa').value})});
       const j=await r.json();
       if(j&&j.ok){ m.classList.remove('open'); finToast('Renomeado: '+j.nome); }
       else{ const e=(j&&j.erro)||'motivo desconhecido'; document.getElementById('dn-erro').textContent=/a[çc][ãa]o desconhecida/i.test(e)?'O Apps Script publicado ainda não conhece esta função. Atualize o código lá.':e; b.disabled=false; b.textContent='Salvar'; }
@@ -13922,7 +13943,7 @@ function entradaAtribuir(casoId,chaves){
   let ativos=0;
   const um=([it,k])=>enfileirarLeituraDocumento(async()=>{
     it.estado='enviando'; solteAtualizar(casoId);
-    try{ const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'entrada-atribuir',entradaId:k,casoId})}); soltePreencher(casoId,it,await r.json()); }
+    try{ const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'entrada-atribuir',entradaId:k,casoId})}); soltePreencher(casoId,it,await r.json()); }
     catch(e){ it.estado='erro'; it.msg='Erro de conexão com o Drive: '+((e&&e.message)||e); }
     // Registro órfão: o arquivo já não está na pasta de entrada (já foi tratado antes, ou foi apagado). Mantê-lo no aviso é um aviso eterno e inútil: sai do banco.
     if(it.estado==='erro'&&/n[ãa]o est[áa] mais na pasta|j[áa] foi tratado|n[ãa]o existe mais/i.test(it.msg||'')){ try{ await remove(ref(db,'entrada/'+k)); }catch(_){ } }
@@ -13937,7 +13958,7 @@ window.entradaDescartar=async function(remetente){
   if(!confirm(`Descartar ${g.itens.length} ${g.itens.length===1?'arquivo':'arquivos'} de ${g.nome||entradaFone(g.remetente)}?\n\nEles vão para a lixeira do Drive (dá para restaurar por lá em até 30 dias).`)) return;
   const falhas=[];
   for(const x of g.itens){
-    try{ const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'entrada-descartar',entradaId:x.k})}); const j=await r.json(); if(!j||!j.ok) falhas.push((j&&j.erro)||'motivo desconhecido'); }
+    try{ const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'entrada-descartar',entradaId:x.k})}); const j=await r.json(); if(!j||!j.ok) falhas.push((j&&j.erro)||'motivo desconhecido'); }
     catch(e){ falhas.push('Erro de conexão com o Drive: '+((e&&e.message)||e)); }
   }
   if(falhas.length) alert('Não consegui descartar tudo:\n'+[...new Set(falhas)].join('\n'));
@@ -14167,7 +14188,7 @@ window.relerDocCliente=async function(casoId,docKey,btn){
   if(btn){btn.disabled=true;btn.innerHTML='<i class="ti ti-loader-2"></i> Lendo…';}
   try{
     const j=await enfileirarLeituraDocumento(async()=>{
-      const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'cliente-reler',casoId,docKey})});
+      const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'cliente-reler',casoId,docKey})});
       return r.json();
     });
     if(j&&j.ok){ /* a lista se refaz sozinha: o item passa a "lido" */ }
@@ -14190,7 +14211,7 @@ window.excluirDocCliente=async function(casoId,docKey,btn){
   const antes=btn?btn.innerHTML:'';
   if(btn){btn.disabled=true;btn.innerHTML='<i class="ti ti-loader-2"></i>';}
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'cliente-excluir',casoId,docKey})});
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'cliente-excluir',casoId,docKey})});
     const j=await r.json();
     if(j&&j.ok){
       // A lista se refaz sozinha quando o banco avisa que o registro saiu.
@@ -14399,7 +14420,7 @@ window.imprimirComprovante=async function(casoId){
   if(!w){ alert('O navegador bloqueou a janela de impressão. Libere os pop-ups deste site e tente de novo.'); return; }
   w.document.write('<p style="font:16px sans-serif;padding:20px">Carregando os comprovantes…</p>');
   try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'pagamento-ver',casoId,qual:'todos'})});
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'pagamento-ver',casoId,qual:'todos'})});
     const j=await r.json();
     if(!j||!j.ok) throw new Error((j&&j.erro)||'motivo desconhecido');
     const itens=j.itens||[{mime:j.mime,nome:j.nome,base64:j.base64}];
@@ -14509,7 +14530,7 @@ async function pagPerguntarIA(tipo,file){
   const m=url.match(/^data:([^;]+);base64,(.*)$/); if(!m) throw new Error('Não consegui preparar o arquivo.');
   const ctl=new AbortController(), cortar=setTimeout(()=>ctl.abort(),45000);
   let j; try{
-    const r=await fetch(GAS_URL,{method:'POST',body:JSON.stringify({acao:'pagamento-ler',tipo,mimetype:m[1],base64:m[2]}),signal:ctl.signal});
+    const r=await fetchDriveOperacional(GAS_URL,{method:'POST',body:JSON.stringify({acao:'pagamento-ler',tipo,mimetype:m[1],base64:m[2]}),signal:ctl.signal});
     j=await r.json();
   }catch(err){ throw new Error(err&&err.name==='AbortError'?'a leitura demorou demais':((err&&err.message)||err)); }
   finally{ clearTimeout(cortar); } if(!j.ok) throw new Error(j.erro||'A leitura falhou.'); return j.dados;
@@ -18309,7 +18330,7 @@ if(window.JoaninhaChat && window.JoaninhaProtocolo){
     montarObservacao:montarNovoObs,
     sincronizarAssinatura:(id,c)=>sincronizarEventoCalendar(id,c,{silencioso:true}),
     confirmar:async texto=>window.confirm(texto),
-    fetch:(...args)=>fetch(...args),
+    fetch:(url,opcoes)=>url==='/api/iniciar-minuta'?fetchApiOperacional(url,opcoes):fetch(url,opcoes),
     abrirCaso:id=>{window.irParaCasoPorId?.(id);},
     abrirOrcamento:(id,orcId)=>window.orcAbrirCliente(id,orcId),
     entrar:()=>window.abrirFinanceiro?.(),

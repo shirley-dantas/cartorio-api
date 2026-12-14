@@ -1,3 +1,4 @@
+const acessoOperacional = require("../lib/acesso-operacional");
 const ia = require("../lib/ia.js");
 const https = require("https");
 
@@ -166,10 +167,11 @@ function parsearResposta(texto) {
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).send("Método não permitido");
+  if (!await acessoOperacional.autorizar(req, res)) return;
 
   let dados;
   try { dados = typeof req.body === "string" ? JSON.parse(req.body) : req.body; }

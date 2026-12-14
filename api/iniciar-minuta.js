@@ -1,3 +1,4 @@
+const acessoOperacional = require("../lib/acesso-operacional");
 const https = require("https");
 const { ATOS_SECUNDARIOS } = require("../lib/tipos-de-ato");
 
@@ -33,9 +34,10 @@ function dispararAppsScript(payload) {
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ ok: false, erro: "Método não permitido" });
+  if (!await acessoOperacional.autorizar(req, res)) return;
 
   let dados;
   try { dados = typeof req.body === "string" ? JSON.parse(req.body) : req.body; }
@@ -48,6 +50,7 @@ module.exports = async (req, res) => {
 
   try { await dispararAppsScript({
     acao: "gerar-e-criar-minuta",
+      ...acessoOperacional.camposDrive(),
     jobId,
     casoId: dados.casoId || '',
     nome: dados.nome,

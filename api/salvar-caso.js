@@ -1,9 +1,14 @@
 const ia = require("../lib/ia.js");
 const https = require("https");
+const { timingSafeEqual } = require("node:crypto");
+const { criarFirebaseOperacional } = require("../lib/firebase-operacional");
+const { camposDrive } = require("../lib/acesso-operacional");
+
+const firebaseOperacional = criarFirebaseOperacional();
 
 // ══ CONFIGURAÇÕES ══════════════════════════════════════════════
 const EVOLUTION_INSTANCE = "escritorio";
-const EVOLUTION_API_KEY = "escritorio@2025#EvAPI";
+const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY;
 const EVOLUTION_HOST = "evolution-api-production-59b1.up.railway.app";
 const FIREBASE_HOST = "painel-cartorio-default-rtdb.firebaseio.com";
 const DRIVE_URL = "https://script.google.com/macros/s/AKfycbz6NoiizP5ThvPWZ1ZZ_HAvJworawPrmfzCAXyCfY2n9oB8Qx4oFfYw0trGgm5liXHY/exec";
@@ -74,6 +79,27 @@ function httpReq(url, method, body, headers = {}) {
   });
 }
 
+function firebaseReq(caminho, metodo, dados) {
+  if (firebaseOperacional.configuracao()) {
+    return firebaseOperacional.requisitar(FIREBASE_HOST, caminho, metodo, dados);
+  }
+  return httpReq(`https://${FIREBASE_HOST}${caminho}`, metodo, dados);
+}
+
+function autorizarWebhook(req, res) {
+  const segredo = process.env.CARTORIO_WHATSAPP_SEGREDO;
+  if (!EVOLUTION_API_KEY || (firebaseOperacional.configuracao() && (!segredo || !process.env.CARTORIO_INTERNO_SEGREDO))) {
+    res.status(503).send("O WhatsApp operacional precisa ser configurado.");
+    return false;
+  }
+  if (!segredo) return true;
+  const recebido = Buffer.from(String(req.headers?.["x-cartorio-webhook-secret"] || ""));
+  const esperado = Buffer.from(segredo);
+  if (recebido.length === esperado.length && timingSafeEqual(recebido, esperado)) return true;
+  res.status(401).send("Webhook não autorizado.");
+  return false;
+}
+
 // ══ SESSÃO DO DIÁLOGO GUIADO ═════════════════════════════════════
 // Só existe UM atendimento guiado ativo por vez na janela (o WhatsApp
 // não distingue de qual PC/pessoa partiu a mensagem). A identificação
@@ -81,23 +107,23 @@ function httpReq(url, method, body, headers = {}) {
 // para o sistema perguntar antes de sobrepor um atendimento em curso.
 
 async function getSessao() {
-  return httpReq(`https://${FIREBASE_HOST}/sessao_ativa.json`, "GET");
+  return firebaseReq(`/sessao_ativa.json`, "GET");
 }
 async function setSessao(sessao) {
-  return httpReq(`https://${FIREBASE_HOST}/sessao_ativa.json`, "PUT", { ...sessao, ultimaInteracao: new Date().toISOString() });
+  return firebaseReq(`/sessao_ativa.json`, "PUT", { ...sessao, ultimaInteracao: new Date().toISOString() });
 }
 async function clearSessao() {
-  return httpReq(`https://${FIREBASE_HOST}/sessao_ativa.json`, "DELETE");
+  return firebaseReq(`/sessao_ativa.json`, "DELETE");
 }
 
 // Guarda a última mensagem que o próprio bot mandou, para detectar e
 // ignorar o eco dela quando ela retorna pelo webhook (ver comentário
 // acima de enviarTexto).
 async function getUltimoEnvioBot() {
-  return httpReq(`https://${FIREBASE_HOST}/bot_ultimo_envio.json`, "GET");
+  return firebaseReq(`/bot_ultimo_envio.json`, "GET");
 }
 async function marcarUltimoEnvioBot(texto) {
-  return httpReq(`https://${FIREBASE_HOST}/bot_ultimo_envio.json`, "PUT", { texto: texto.trim(), ts: new Date().toISOString() });
+  return firebaseReq(`/bot_ultimo_envio.json`, "PUT", { texto: texto.trim(), ts: new Date().toISOString() });
 }
 
 // A Evolution API pode reentregar o mesmo evento de mensagem mais de uma vez
@@ -106,12 +132,12 @@ async function marcarUltimoEnvioBot(texto) {
 // respostas duplicadas no meio do fluxo.
 async function jaProcessada(mensagemId) {
   if (!mensagemId) return false;
-  const data = await httpReq(`https://${FIREBASE_HOST}/mensagens_processadas/${mensagemId}.json`, "GET");
+  const data = await firebaseReq(`/mensagens_processadas/${mensagemId}.json`, "GET");
   return data === true;
 }
 async function marcarProcessada(mensagemId) {
   if (!mensagemId) return;
-  await httpReq(`https://${FIREBASE_HOST}/mensagens_processadas/${mensagemId}.json`, "PUT", true);
+  await firebaseReq(`/mensagens_processadas/${mensagemId}.json`, "PUT", true);
 }
 
 function sessaoExpirada(sessao) {
@@ -182,7 +208,7 @@ function distanciaEdicao(a, b) {
 }
 
 async function buscarTodosCasosAbertos() {
-  const data = await httpReq(`https://${FIREBASE_HOST}/casos.json`, "GET");
+  const data = await firebaseReq(`/casos.json`, "GET");
   if (!data || typeof data !== "object") return [];
   return Object.entries(data)
     .filter(([, c]) => c && !c.concluido && c.nome)
@@ -218,10 +244,10 @@ async function baixarMidia(dadosEvt) {
   );
 }
 async function salvarNoDrive(nome, nomeArquivo, base64, mimetype) {
-  return httpReq(DRIVE_URL, "POST", { acao: "salvar-arquivo", nome, nomeArquivo, base64, mimetype });
+  return httpReq(DRIVE_URL, "POST", { acao: "salvar-arquivo", ...camposDrive(), nome, nomeArquivo, base64, mimetype });
 }
 async function criarPastaDrive(nome, tipo) {
-  return httpReq(DRIVE_URL, "POST", { acao: "criar-pasta", nome, tipo });
+  return httpReq(DRIVE_URL, "POST", { acao: "criar-pasta", ...camposDrive(), nome, tipo });
 }
 
 // ══ MENSAGENS PARA O WHATSAPP (texto simples com opções numeradas) ═
@@ -255,7 +281,7 @@ async function enviarBotoes(texto, opcoes) {
 
 async function montarDocumentosTexto(casoId) {
   if (!casoId) return "";
-  const documentos = await httpReq(`https://${FIREBASE_HOST}/casos/${casoId}/documentos.json`, "GET");
+  const documentos = await firebaseReq(`/casos/${casoId}/documentos.json`, "GET");
   if (!documentos || typeof documentos !== "object") return "";
   const linhas = [];
   Object.values(documentos).forEach(d => {
@@ -288,12 +314,13 @@ function dispararGeracaoMinutaAppsScript(payload) {
 
 async function gerarMinutaAssincrona(sessao) {
   if (!sessao.casoId) return;
-  const caso = await httpReq(`https://${FIREBASE_HOST}/casos/${sessao.casoId}.json`, "GET");
+  const caso = await firebaseReq(`/casos/${sessao.casoId}.json`, "GET");
   if (!caso) return;
   const documentosTexto = await montarDocumentosTexto(sessao.casoId);
   const jobId = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
   await dispararGeracaoMinutaAppsScript({
     acao: "gerar-e-criar-minuta",
+    ...camposDrive(),
     jobId,
     nome: sessao.nomeCaso || caso.nome,
     tipo: caso.tipo,
@@ -447,7 +474,7 @@ async function salvarDocumentoRecebido(sessao, dadosEvt, tipoMensagem, tipoForca
   await salvarNoDrive(sessao.nomeCaso, nomeArquivo, resultado.base64, mime);
 
   if (sessao.casoId) {
-    await httpReq(`https://${FIREBASE_HOST}/casos/${sessao.casoId}/documentos.json`, "POST", {
+    await firebaseReq(`/casos/${sessao.casoId}/documentos.json`, "POST", {
       nome: nomeArquivo,
       tipo: tipoForcado === "modelo" ? "modelo" : tipoForcado === "minuta_atual" ? "minuta_atual" : ext,
       salvoEm: new Date().toISOString(),
@@ -458,10 +485,12 @@ async function salvarDocumentoRecebido(sessao, dadosEvt, tipoMensagem, tipoForca
 }
 
 // ══ HANDLER VERCEL — DIÁLOGO GUIADO ═══════════════════════════════
-module.exports = async (req, res) => {
+async function processarWebhook(req, res) {
   if (req.method !== "POST") {
     return res.status(405).send("Método não permitido");
   }
+
+  if (!autorizarWebhook(req, res)) return;
 
   let corpo;
   try {
@@ -517,7 +546,7 @@ module.exports = async (req, res) => {
     }
   }
 
-  await httpReq(`https://${FIREBASE_HOST}/log_webhook.json`, "POST", {
+  await firebaseReq(`/log_webhook.json`, "POST", {
     ts: new Date().toISOString(), tipoMensagem, isMedia, isTexto, texto: texto.slice(0, 100), destinatario
   });
 
@@ -629,7 +658,7 @@ module.exports = async (req, res) => {
       concluido: false,
       dep: ""
     };
-    const fbResp = await httpReq(`https://${FIREBASE_HOST}/casos.json`, "POST", caso);
+    const fbResp = await firebaseReq(`/casos.json`, "POST", caso);
     const casoId = fbResp?.name || null;
     await setSessao({ ...sessao, etapa: "aguardando_usar_modelo", nomeCaso: caso.nome, casoId, cardNovo: true });
     await enviarBotoes("Devo usar um modelo específico?", ["Sim", "Não"]);
@@ -799,7 +828,7 @@ module.exports = async (req, res) => {
     }
     // Qualquer outra coisa vira observação anexada ao card
     if (sessao.casoId) {
-      await httpReq(`https://${FIREBASE_HOST}/casos/${sessao.casoId}.json`, "PATCH", {
+      await firebaseReq(`/casos/${sessao.casoId}.json`, "PATCH", {
         obs: texto,
         atualizado: new Date().toISOString().split("T")[0]
       });
@@ -809,4 +838,12 @@ module.exports = async (req, res) => {
   }
 
   return res.status(200).send("Mensagem recebida, fora de fluxo reconhecido");
+}
+
+module.exports = async (req, res) => {
+  try {
+    return await processarWebhook(req, res);
+  } catch {
+    return res.status(503).send("O WhatsApp operacional está indisponível.");
+  }
 };
