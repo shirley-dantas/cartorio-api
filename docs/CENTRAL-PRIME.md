@@ -1,5 +1,7 @@
 # Central de Gestão Prime
 
+> **Atualização de 14/12/2026.** O prazo padrão de encerramento dos GPTs personalizados foi 11/12/2026. Para um espaço Business cujo editor esteja em modo somente leitura, a conexão por GPT Actions abaixo é uma referência do contrato anterior. Use um app personalizado do espaço para a próxima homologação. O app precisará de um servidor MCP com autenticação por conta da equipe. O PR atual implementa a API do painel, e esse servidor ainda precisa ser desenvolvido e testado. [Encerramento dos GPTs personalizados](https://help.openai.com/articles/20001519) · [Apps com MCP no ChatGPT](https://help.openai.com/articles/12584461)
+
 Shirley encaminha uma orientação no ChatGPT e Grazi a encontra no Bloco de Notas do painel existente. Na ficha do caso, a orientação fica junto das demais tarefas da integração, com instruções, origem, prazo, resultado esperado e histórico. O vínculo e a confirmação do conteúdo são decisões separadas. A Joaninha mostra orientações em acompanhamento na conversa do caso e na Central de Comando.
 
 ## Como usar o painel
@@ -36,7 +38,7 @@ Na Vercel, configure estas variáveis para o ambiente de teste:
 
 Guarde senha e chave no armazenamento de segredos da Vercel. Configure um domínio de homologação HTTPS que possa ser chamado pelo ChatGPT. A proteção da Vercel por login ou por cabeçalho adicional pode impedir a chamada de Actions. A API usa autenticação própria por Bearer e retorna `401` sem credenciais. Faça o teste com conta, chave e base de homologação. O endpoint `/api/central-prime` usa a função existente da Joaninha por rewrite para caber no limite de funções da Vercel.
 
-## Conectar o ChatGPT com GPT Actions
+## Referência do contrato anterior de GPT Actions
 
 O contrato OpenAPI desta entrega é para **Actions** em um GPT personalizado. A configuração exige acesso ao editor de GPTs e permissão para usar o domínio de homologação. Em espaços gerenciados, confira a configuração de domínios de Actions com o administrador. A disponibilidade do editor, a política do espaço e a chamada real precisam ser verificadas na conta usada por Shirley. [Criar um GPT](https://help.openai.com/en/articles/8554397-creating-a-gpt) · [Autenticação de Actions](https://platform.openai.com/docs/actions/authentication)
 
@@ -63,7 +65,9 @@ Para conclusão pedida por Shirley, use solicitar_conclusao e informe que a equi
 confirma o resultado no painel. Nunca envie mensagens aos clientes ou altere a agenda.
 ```
 
-Um aplicativo MCP seria outra opção em um espaço do ChatGPT que permita apps personalizados com escrita. Ele exigiria publicar um servidor MCP compatível, implementar o fluxo de autenticação da conta e validar permissões do espaço. Esta entrega usa o editor de GPTs e o mecanismo oficialmente documentado de Actions.
+## Próxima conexão no espaço Business
+
+Um proprietário ou administrador do espaço pode verificar o acesso a **Plugins** e a opção de adicionar um servidor MCP personalizado. A integração deve reaproveitar as regras da API para busca, vínculo, orientação e confirmação humana. O servidor MCP deve ligar a identidade autenticada da conta à permissão correta, publicar somente operações internas necessárias e exigir confirmação para gravações. A configuração do app e seu domínio HTTPS dependem de uma homologação isolada com dados fictícios. [Autenticação de apps](https://developers.openai.com/plugins/build/auth)
 
 ## Radar WhatsApp Prime, e-mail e Agenda
 
