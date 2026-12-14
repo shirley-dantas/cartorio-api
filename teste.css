@@ -12,3 +12,5 @@ button { background: #f9f6ed; color: inherit; cursor: pointer; }
 button[aria-pressed=true], button[type=submit] { background: #193638; color: white; }
 article { margin-top: .6rem; }
 button:focus-visible, input:focus-visible { outline: 3px solid #568d90; outline-offset: 2px; }
+
+#endereco code { overflow-wrap: anywhere; }

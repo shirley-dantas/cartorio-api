@@ -11,7 +11,10 @@ module.exports = (req, res) => {
   }
   if (req.query?.rota === 'configuracao') {
     if (req.method !== 'GET') return res.status(405).end();
+    const dominio = process.env.VERCEL_BRANCH_URL;
+    const enderecoPlugin = /^[a-z0-9-]+\.vercel\.app$/i.test(dominio || '') ? 'https://' + dominio + '/mcp/central-prime' : '';
     return res.status(200).json({
+      enderecoPlugin,
       projectId: PROJETO,
       authDomain: PROJETO + '.firebaseapp.com',
       databaseURL: BANCO,

@@ -19,6 +19,11 @@ async function iniciar() {
     throw new Error('Endereço de homologação inesperado.');
   }
 
+  if (config.enderecoPlugin) {
+    document.getElementById('url-plugin').textContent = config.enderecoPlugin;
+    document.getElementById('endereco').hidden = false;
+  }
+
   const auth = getAuth(initializeApp(config));
   await setPersistence(auth, inMemoryPersistence);
   const prime = iniciarCentralPrime({
