@@ -40,6 +40,9 @@ async function prepararCorpo(req) {
 }
 
 module.exports = async (req, res) => {
+  if (req.query?.rota === 'central-prime-mcp' || req.query?.rota === 'central-prime-mcp-metadata') {
+    return require('../lib/central-prime-mcp.js')(req, res);
+  }
   if (req.query?.rota === 'central-prime') return require('../lib/central-prime-api.js')(req, res);
   if(req.query?.acao==='frase-dia'||/[?&]acao=frase-dia(?:&|$)/.test(req.url||''))return require('../lib/frase-do-dia').atender(req,res);
   await prepararCorpo(req);

@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/mcp/central-prime",
+      "destination": "/api/perguntar-joaninha?rota=central-prime-mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp/central-prime",
+      "destination": "/api/perguntar-joaninha?rota=central-prime-mcp-metadata"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/perguntar-joaninha?rota=central-prime-mcp-metadata"
+    },
+    {
       "source": "/api/central-prime",
       "destination": "/api/perguntar-joaninha?rota=central-prime"
     },
