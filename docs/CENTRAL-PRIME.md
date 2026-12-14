@@ -72,7 +72,7 @@ A rota MCP usa a API existente. Ela permite consultar casos e orientações, reg
 ### Preparar o endereço de homologação
 
 1. Prepare o Firebase de teste e o ambiente Vercel isolado conforme a seção de configuração. Garanta acesso HTTPS sem a página de login da Vercel para `/mcp/central-prime` e para o documento público `/.well-known/oauth-protected-resource/mcp/central-prime`. O MCP protege os registros com OAuth. Mantenha os serviços de produção fora do ambiente de teste.
-2. No provedor gerenciado de login, configure uma API OAuth com identificador igual ao endereço completo do MCP, por exemplo `https://homologacao.example.invalid/mcp/central-prime`. Use uma conta de teste, assinatura RS256 e o escopo `prime:orientacoes`. Use um emissor compatível com OAuth 2.1 que publique descoberta OpenID e JWKS no mesmo domínio. O token de acesso JWT deve trazer o identificador do recurso em `aud`, a conta em `sub`, `iss`, `iat`, `exp` e o escopo concedido em `scope`. Configure validade máxima de uma hora e renovação conforme o provedor. O cliente MCP precisa conseguir registrar-se no provedor ou usar o ID de cliente configurado na tela de OAuth, de acordo com as opções disponíveis e a política do provedor.
+2. No provedor gerenciado de login, configure uma API OAuth com identificador igual ao endereço completo do MCP, por exemplo `https://homologacao.example.invalid/mcp/central-prime`. Use uma conta de teste, assinatura RS256 e o escopo `prime:orientacoes`. Use um emissor compatível com OAuth 2.1, como o AuthKit da WorkOS, com descoberta OAuth ou OpenID e JWKS no mesmo domínio. O token de acesso JWT deve trazer o identificador do recurso em `aud`, a conta em `sub`, `iss`, `iat`, `exp` e o escopo concedido em `scope`. Configure validade máxima de uma hora e renovação conforme o provedor. O cliente MCP precisa conseguir registrar-se no provedor ou usar o ID de cliente configurado na tela de OAuth, de acordo com as opções disponíveis e a política do provedor.
 3. Configure as variáveis abaixo somente para a homologação. Faça um novo deploy. O endpoint deve retornar `401` e o cabeçalho `WWW-Authenticate` para um pedido sem credencial, e os metadados de recurso devem retornar `200`. A rota e a verificação do token são testadas localmente com um emissor e um caso fictícios. Verifique a autorização e a descoberta reais no formulário do ChatGPT de homologação. [Autenticação de apps](https://developers.openai.com/plugins/build/auth)
 
 | Variável | Valor |
@@ -81,6 +81,7 @@ A rota MCP usa a API existente. Ela permite consultar casos e orientações, reg
 | `CENTRAL_PRIME_MCP_URL` | URL final HTTPS terminada em `/mcp/central-prime`. O mesmo valor vai no campo **URL do servidor** e na configuração de audiência do provedor. |
 | `CENTRAL_PRIME_MCP_EMISSOR` | URL exata do emissor anunciada pelo provedor de login |
 | `CENTRAL_PRIME_MCP_SHIRLEY_SUB` | Identificador `sub` da conta autorizada de Shirley no provedor |
+| `CENTRAL_PRIME_MCP_ESCOPO` | Escopo exigido. O padrão é `prime:orientacoes`. Alterar somente se a política do ambiente de teste exigir outro escopo e o recurso continuar com audiência própria. |
 
 ### Conectar e testar
 

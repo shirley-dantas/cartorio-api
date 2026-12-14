@@ -9,7 +9,7 @@ import { criarHandler } from '../lib/central-prime-mcp.js';
 import { consultar, gravar } from '../lib/central-prime.js';
 
 const RECURSO = 'https://prime.example.invalid/mcp/central-prime';
-const ISSUER = 'https://login.example.invalid/';
+const ISSUER = 'https://login.example.invalid';
 const SUB = 'conta-ficticia-shirley';
 const AGO = '2026-07-13T15:30:00.000Z';
 const ATOR = { uid: 'uid_ficticio_shirley', pessoa: 'shirley', canal: 'chatgpt' };
@@ -31,10 +31,10 @@ test('MCP usa OAuth por conta, aplica a API ao painel e confirma gravações ide
   }, { ...ATOR, canal: 'painel' }, AGO);
 
   const fetcher = async (url) => {
-    if (String(url) === ISSUER + '.well-known/openid-configuration') {
-      return Response.json({ issuer: ISSUER, jwks_uri: ISSUER + 'jwks' });
+    if (String(url) === ISSUER + '/.well-known/oauth-authorization-server') {
+      return Response.json({ issuer: ISSUER, jwks_uri: ISSUER + '/jwks' });
     }
-    assert.equal(String(url), ISSUER + 'jwks');
+    assert.equal(String(url), ISSUER + '/jwks');
     return Response.json({ keys: [jwk] });
   };
   const servico = {
