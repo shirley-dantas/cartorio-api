@@ -1,0 +1,36 @@
+.prime-area { margin-block: 12px; min-width: 0; }
+.prime-area[hidden] { display: none; }
+.prime-area h3 { font: inherit; font-weight: 700; margin: 0 0 8px; }
+.prime-orientacao { overflow-wrap: anywhere; }
+.prime-orientacao h4 { margin: 4px 0 6px; }
+.prime-instrucoes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prime-orientacao .cx-btn, .prime-tarefa-dialogo .cx-btn, .prime-joaninha .cx-btn { margin: 4px 6px 4px 0; }
+.prime-tarefa-dialogo {
+  box-sizing: border-box;
+  width: min(620px, calc(100vw - 32px));
+  max-height: 85dvh;
+  background: var(--cream, #fefcf8);
+  color: var(--text, #223237);
+  border: 1px solid #d4c7b1;
+  border-radius: 14px;
+  padding: 20px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.prime-tarefa-dialogo::backdrop { background: #14292c80; }
+.prime-tarefa-dialogo h2 { margin: 0; font: inherit; font-size: 1.25rem; font-weight: 700; }
+.prime-tarefa-dialogo p, .prime-tarefa-dialogo details, .prime-validacao { margin-block: 12px; }
+.prime-tarefa-dialogo label { display: grid; gap: 4px; margin-block: 8px; }
+.prime-tarefa-dialogo input, .prime-tarefa-dialogo textarea, .prime-tarefa-dialogo select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #b9b3a9;
+  border-radius: 6px;
+}
+.prime-tarefa-dialogo summary { cursor: pointer; }
+.prime-joaninha strong { display: block; margin-block-end: 4px; }

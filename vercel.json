@@ -1,0 +1,18 @@
+{
+  "framework": null,
+  "rewrites": [
+    { "source": "/api/central-prime", "destination": "/api/prime?rota=central-prime" },
+    { "source": "/api/configuracao", "destination": "/api/prime?rota=configuracao" },
+    { "source": "/mcp/central-prime", "destination": "/api/prime?rota=central-prime-mcp" },
+    { "source": "/.well-known/oauth-protected-resource/mcp/central-prime", "destination": "/api/prime?rota=central-prime-mcp-metadata" },
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/prime?rota=central-prime-mcp-metadata" }
+  ],
+  "headers": [{
+    "source": "/(.*)",
+    "headers": [
+      { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+      { "key": "Referrer-Policy", "value": "no-referrer" },
+      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://central-prime-teste-default-rtdb.firebaseio.com wss://central-prime-teste-default-rtdb.firebaseio.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
+    ]
+  }]
+}
