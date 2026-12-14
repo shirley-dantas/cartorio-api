@@ -24,9 +24,16 @@
     // "dono" marca quem pode abrir o cofre pessoal.
     "acesso": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "auth != null && (auth.uid === $uid || (root.child('central-prime-servico').child(auth.uid).val() === true && data.child('dono').val() === true))",
         ".write": false
       }
+    },
+
+    // UID da conta técnica em /central-prime-servico/{uid} = true, via console.
+    // O cadastro técnico fica fora de /acesso e não concede perfil financeiro.
+    "central-prime": {
+      ".read": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true"
     },
 
     // ── O dinheiro ──

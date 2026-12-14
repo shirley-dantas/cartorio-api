@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/central-prime",
+      "destination": "/api/perguntar-joaninha?rota=central-prime"
+    },
+    {
       "source": "/e/:t",
       "destination": "/enviar.html"
     },

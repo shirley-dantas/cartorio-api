@@ -1,0 +1,161 @@
+openapi: 3.1.0
+info:
+  title: Central de Gestão Prime
+  version: 1.0.0
+  description: Consulta casos validados e registra orientações internas para Shirley e Grazi.
+servers:
+  - url: https://central-prime.example.invalid
+security:
+  - chavePrime: []
+paths:
+  /api/central-prime:
+    get:
+      operationId: consultarCentralPrime
+      summary: Buscar casos validados ou consultar um caso ou orientação
+      x-openai-isConsequential: false
+      parameters:
+        - name: acao
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [buscar, caso, tarefa]
+        - name: termo
+          in: query
+          description: Use com buscar. Nome ou termos que identifiquem o caso.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 160
+        - name: casoId
+          in: query
+          description: Use com caso. Identificador devolvido pela busca.
+          schema:
+            type: string
+        - name: tarefaId
+          in: query
+          description: Use com tarefa. Identificador já devolvido pela Central.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Casos ou orientações encontrados
+        '401':
+          description: Credencial inválida
+        '404':
+          description: Registro indisponível
+    post:
+      operationId: registrarCentralPrime
+      summary: Criar ou atualizar orientação, ou solicitar confirmação de conclusão
+      description: Solicite autorização de Shirley antes de chamar. Conclusões são confirmadas pela equipe no painel.
+      x-openai-isConsequential: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [acao, chave, dados]
+              properties:
+                acao:
+                  type: string
+                  enum: [criar, atualizar, solicitar_conclusao]
+                chave:
+                  type: string
+                  minLength: 8
+                  maxLength: 150
+                  description: Identificador único da operação lógica. Reutilize exatamente o mesmo valor e os mesmos dados para repetir a solicitação.
+                dados:
+                  $ref: '#/components/schemas/Orientacao'
+      responses:
+        '200':
+          description: Registro interno aceito
+        '400':
+          description: Dados ou ação inválidos
+        '403':
+          description: Ação reservada à equipe no painel
+        '409':
+          description: Revisão desatualizada, tarefa semelhante ou conflito. Consulte a resposta antes de tentar novamente.
+components:
+  securitySchemes:
+    chavePrime:
+      type: http
+      scheme: bearer
+  schemas:
+    Orientacao:
+      type: object
+      additionalProperties: false
+      properties:
+        tarefaId:
+          type: string
+          description: Obrigatório para atualizar e solicitar_conclusao. Consulte a tarefa antes.
+        revisao:
+          type: integer
+          minimum: 1
+          description: Revisão atual devolvida pela consulta. Obrigatória para atualizar e solicitar_conclusao.
+        casoId:
+          type: string
+          description: Ao criar, use somente um identificador retornado por buscar ou caso.
+        vinculoConfirmado:
+          type: boolean
+          description: Ao criar, use true apenas quando Shirley confirmou o caso exato. Caso contrário, a orientação deve ficar para validar.
+        indicacaoCaso:
+          type: string
+          maxLength: 200
+          description: Identificação mínima a conferir se o caso ainda não foi confirmado.
+        titulo:
+          type: string
+          maxLength: 160
+          description: Obrigatório para criar.
+        instrucoes:
+          type: string
+          maxLength: 6000
+          description: Obrigatório para criar. Instrução operacional no nível necessário, sem copiar a conversa inteira.
+        responsavel:
+          type: string
+          enum: [shirley, grazi]
+          description: Obrigatório para criar.
+        prioridade:
+          type: string
+          enum: [baixa, normal, alta, urgente]
+        prazo:
+          type: string
+          description: Data YYYY-MM-DD ou texto vazio para retirar o prazo.
+        documentos:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 200
+          description: Nomes dos documentos necessários.
+        resultado:
+          type: string
+          maxLength: 1500
+        categoria:
+          type: string
+          enum: [retorno, prazo, minuta, assinatura, documentos, cobranca, sem_movimento, comercial, outra]
+        origem:
+          type: string
+          enum: [chatgpt, whatsapp, email, agenda, painel]
+          description: Obrigatório para criar. Informe a fonte efetiva.
+        referencia:
+          type: string
+          maxLength: 500
+          description: Identificador estável ou link interno da origem, quando disponível e autorizado.
+        orientadaEm:
+          type: string
+          format: date-time
+          description: Data e hora da orientação na fonte, com fuso horário.
+        compromissoId:
+          type: string
+          maxLength: 200
+          description: Identificador existente na ficha validada. Nunca crie eventos na Agenda.
+        status:
+          type: string
+          enum: [aberta, em_andamento]
+          description: Usado ao atualizar o andamento de uma tarefa ativa.
+        nota:
+          type: string
+          maxLength: 1500
+          description: Resultado da execução informado por Shirley ao solicitar conclusão.

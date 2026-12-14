@@ -2624,6 +2624,7 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
         <button type="button" class="cdc2-tab-u" id="cdc-aba-grazi" onclick="cdc2VerNotasAba('grazi')">Grazi</button>
       </div>
       <div class="cdc2-check-lista" id="cdc-notas-lista"></div>
+      <section class="prime-area" id="prime-notas" hidden></section>
       <div class="foco-input-row" id="foco-input-row" style="display:none">
         <select id="foco-caso" class="foco-caso-select" onchange="autoPreencherRespFoco()"></select>
         <div class="foco-input-linha">
@@ -2961,6 +2962,7 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
       Organizando o registro...
     </div>
     <div class="atend-historico" id="atend-historico"></div>
+    <section class="prime-area" id="atend-prime" hidden></section>
   </div>
 </div>
 
@@ -3249,7 +3251,9 @@ if(window.pdfjsLib)window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.js
 </script>
 <script src="lib/joaninha-protocolo.js"></script>
 <script src="lib/joaninha-chat.js"></script>
+<link rel="stylesheet" href="lib/central-prime-painel.css">
 <script type="module">
+import {iniciarCentralPrime} from './lib/central-prime-painel.js';
 import {fontesCapa} from './lib/capa-fontes.js';
 import {iniciarFraseDoDia} from './lib/frase-do-dia-cliente.js';
 import {horarioNota,ordenarNotasPorHorario} from './lib/notas-horario.js';
@@ -3277,6 +3281,7 @@ const app = initializeApp(firebaseConfig);
 // de quem já entrou viaja junto do primeiro pedido, e as regras fechadas do
 // /financeiro reconhecem a sessão sem ninguém precisar entrar de novo.
 const auth = getAuth(app);
+let centralPrime = null;
 const db = getDatabase(app);
 const storage = getStorage(app);
 window._db = db;
@@ -4300,6 +4305,7 @@ function renderBlocoNotas(){
   const abaS=document.getElementById('cdc-aba-shirley'),abaG=document.getElementById('cdc-aba-grazi');
   if(abaS)abaS.className='cdc2-tab-u'+(cdc2NotasAba==='shirley'?' ativa':'');
   if(abaG)abaG.className='cdc2-tab-u'+(cdc2NotasAba==='grazi'?' ativa':'');
+  centralPrime?.renderizar();
 }
 
 // Quantos dias sem movimento uma etapa aguenta antes de o caso ser "esquecido".
@@ -4351,6 +4357,7 @@ function renderAtencoesDia(){
   ver.hidden=!atencoesTodas&&modelo.todas.length<=modelo.prioridades.length;
   ver.textContent=atencoesTodas?'Voltar aos destaques':`Ver todas (${modelo.todas.length})`;
   ver.setAttribute('aria-expanded',String(atencoesTodas));
+  centralPrime?.renderizar();
 }
 window.atencoesAlternar=function(){atencoesTodas=!atencoesTodas;renderAtencoesDia();};
 window.atencaoAbrir=function(chave){
@@ -4434,7 +4441,7 @@ function montarAtencoesDia(){
   card.querySelector('.cdc2-card-title').innerHTML='<span class="cdc2-icon-plain"><i class="ti ti-circle-check" aria-hidden="true"></i></span> Atenções do dia';
   abas.style.display='none';document.getElementById('cdc-fazer-lista').style.display='none';document.getElementById('cdc-esq-lista').style.display='none';
   const corpo=document.createElement('div');corpo.className='atencoes-corpo';
-  corpo.innerHTML='<div class="atencoes-resumo"><span>Joaninha</span><p id="atencoes-resumo"></p></div><div id="atencoes-lista"></div><button class="cx-btn atencoes-ver-todas" id="atencoes-ver-todas" onclick="atencoesAlternar()">Ver todas</button><p id="atencoes-feedback" role="status"></p>';
+  corpo.innerHTML='<div class="atencoes-resumo"><span>Joaninha</span><p id="atencoes-resumo"></p></div><div id="atencoes-lista"></div><section class="prime-area" id="prime-atencoes" hidden></section><button class="cx-btn atencoes-ver-todas" id="atencoes-ver-todas" onclick="atencoesAlternar()">Ver todas</button><p id="atencoes-feedback" role="status"></p>';
   card.append(corpo);
   const modal=document.createElement('div');modal.className='modal-overlay';modal.id='modal-atencao';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','atencao-titulo');
   modal.innerHTML='<div class="modal-box atencao-modal"><button class="modal-close" aria-label="Fechar" onclick="atencaoFechar()">×</button><h3 class="modal-title" id="atencao-titulo"></h3><p class="modal-sub" id="atencao-contexto"></p><div id="atencao-campos"></div><p id="atencao-erro" role="alert"></p><div class="modal-btn-row"><button class="btn-sm" onclick="atencaoFechar()">Cancelar</button><button class="btn-gerar" id="atencao-salvar" onclick="atencaoSalvar()">Salvar</button></div></div>';
@@ -4589,6 +4596,7 @@ function cdc2LinhaAgenda(ev){
     <div class="cdc2-ag-corpo">
       <div class="cdc2-ag-nome">${esc(c.nome)}</div>
       <div class="cdc2-ag-tipo">${esc(tipo)}</div>
+      <section class="prime-area" data-prime-caso="${esc(c.id)}" data-prime-agenda="${esc((ev.segunda?c.segundaParte?.calendarEventId:c.calendarEventId)||'')}" hidden></section>
     </div>
     <div class="cdc-agenda-acoes" onclick="event.stopPropagation()">
       <button type="button" class="cdc-agenda-btn editar" title="Reagendar" onclick="abrirEditarAgenda('${tipoEdit}','${esc(c.id)}')"><i class="ti ti-pencil"></i></button>
@@ -4610,6 +4618,7 @@ function cdc2PintarAgenda(){
   // tudo "esta semana" quando às vezes já é a que vem.
   if(cdc2AgendaAba!=='semana'){
     el.innerHTML=lista.map(cdc2LinhaAgenda).join('');
+    centralPrime?.renderizar();
     return;
   }
   let diaAtual=null;
@@ -4623,6 +4632,7 @@ function cdc2PintarAgenda(){
     partes.push(cdc2LinhaAgenda(ev));
   });
   el.innerHTML=partes.join('');
+  centralPrime?.renderizar();
 }
 window.cdc2VerAgendaAba=function(aba){
   cdc2AgendaAba=aba;
@@ -6153,6 +6163,7 @@ function signaturePaginaHtml(c){
   return signatureCabecalhoHtml(c,p.abre.replace(/<\/div>\s*$/,`<section class="signature-cadastro" aria-label="Assinatura e registro">${p.linha}</section></div>`)).replace('class="cx-card ',`class="cx-card signature-processo ${aberta==='Histórico'?'signature-ver-historico ':''}`).replace('<div class="cx-topo">',caminho+'<div class="cx-topo">')+
     `<div class="signature-dados">${camposCasoHtml(c,DEPS)}<span class="signature-tempo">${md.diasNaEtapaAtual} dia${md.diasNaEtapaAtual===1?'':'s'} na etapa</span></div>
     <section class="signature-contexto"><div class="signature-proxima"><span class="signature-sobretitulo">Próxima ação</span><strong>${escTxt(c.concluido?'Caso concluído':md.proximaAcao)}</strong>${md.motivoBloqueio?`<p>${escTxt(md.motivoBloqueio)}</p>`:''}${observacoes}</div></section>
+    <section class="prime-area" data-prime-caso="${esc(c.id)}" hidden></section>
     <div class="signature-ferramentas"><nav class="est-abas signature-funcoes" aria-label="Trabalhar no caso">${abas.map(f=>`<button type="button" class="est-aba${f===aberta?' on':''}" aria-label="${f}" aria-description="${esc(descricaoIndicador(indicadores[f]))}" aria-pressed="${f===aberta}" title="${f==='Dossiê'?'Gerar e imprimir a capa do dossiê':f}" onclick="${f==='Dossiê'?`capaImprimir('${c.id}')`:`esteiraAba('${c.id}','${f}')`}">${f==='Dossiê'?'<i class="ti ti-printer" aria-hidden="true"></i> ':''}${f}${indicadorHtml(indicadores[f])}</button>`).join('')}</nav>
     <section class="est-painel signature-trabalho" aria-label="${esc(aberta)}">${conteudo}</section></div>
     <footer class="cx-acoes signature-rodape"><button type="button" class="cx-btn perigo" onclick="excluirCaso('${c.id}')"><i class="ti ti-trash"></i> Excluir</button><button type="button" class="cx-btn concluir" onclick="toggleConcluido('${c.id}')">${c.concluido?'Reabrir':'Concluir'}</button></footer></div>`;
@@ -7572,6 +7583,8 @@ window.toggleDitado=function(inputId,btnId){
 let atendCasoIdAtual=null;
 async function carregarHistoricoAtendimento(id){
   atendCasoIdAtual=id;
+  document.getElementById('atend-prime').dataset.primeCaso=id;
+  centralPrime?.renderizar();
   const el=document.getElementById('atend-historico');
   el.innerHTML='<div style="font-size:12px;color:#AEAEB2;padding:8px 0">Carregando histórico...</div>';
   try{
@@ -18306,6 +18319,7 @@ if(window.JoaninhaChat && window.JoaninhaProtocolo){
       abrirCapturaOriginal(true);abrirAbaOriginal(tab);
     }
   });
+  ponteJoaninha.orientacoesPrime=(no,id,fechar)=>centralPrime?.montarJoaninha(no,id,fechar);
   chatJoaninha=window.JoaninhaChat.iniciar(ponteJoaninha);
   window.joaninhaChat=chatJoaninha;
   window.abrirJoaninhaNoCaso=id=>chatJoaninha?.abrir(id);
@@ -18320,6 +18334,14 @@ if(window.JoaninhaChat && window.JoaninhaProtocolo){
   chatJoaninha?.atualizarCasos(casos);
   onAuthStateChanged(auth,()=>chatJoaninha?.atualizarConta());
 }
+
+centralPrime=iniciarCentralPrime({
+  auth,escutarAuth:onAuthStateChanged,obterCasos:()=>casos,
+  abrirCaso:id=>window.irParaCasoPorId(id),abaNotas:()=>cdc2NotasAba||donoAtual(),
+  mudou:()=>window.joaninhaChat?.atualizarOrientacoesPrime()
+});
+const renderCasosComJoaninha=renderCasos;
+renderCasos=function(){renderCasosComJoaninha();centralPrime.renderizar();};
 
 if(window.PRIME_SIGNATURE)signatureMontar();
 </script>
