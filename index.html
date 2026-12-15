@@ -2645,8 +2645,9 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
         <div class="foco-input-linha">
           <input type="text" id="foco-input" placeholder="Ex: Concluir minuta Alfredo..." onkeydown="if(event.key===&#39;Enter&#39;)addFoco()">
           <button type="button" class="mic-btn mic-btn-dark" id="foco-mic" onclick="toggleDitado(&#39;foco-input&#39;,&#39;foco-mic&#39;)" title="Ditar por voz"><i class="ti ti-microphone"></i></button>
-          <button onclick="addFoco()">Adicionar</button>
+          <button type="button" id="foco-salvar" onclick="addFoco()">Adicionar</button>
         </div>
+        <span id="foco-erro" role="alert"></span>
       </div>
     </section>
 
@@ -4264,7 +4265,7 @@ function calcularMesaLembretes(){
 function cdc2LinhaNota(c){
   const f=c.f;
   const horario=horarioNota(f.quando);
-  const marcar=`<button type="button" class="cdc2-nota-horario${horario?.atrasada?' atrasada':''}" aria-label="${horario?'Alterar':'Definir'} data e hora da nota: ${esc(f.text||'')}" onclick="event.stopPropagation();abrirEditarAgenda('foco','${esc(f.id)}','agendar')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/></svg><span>${horario?esc(horario.texto):'Definir data e hora'}</span>${horario?.atrasada?'<span class="cdc2-nota-atrasada">Atrasada</span>':''}</button>`;
+  const marcar=`<button type="button" class="cdc2-nota-horario${horario?.atrasada?' atrasada':''}" aria-label="${horario?'Alterar':'Definir'} data e hora da nota: ${escTxt(f.text)}" onclick="event.stopPropagation();abrirEditarAgenda('foco','${esc(f.id)}','agendar')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/></svg><span>${horario?esc(horario.texto):'Definir data e hora'}</span>${horario?.atrasada?'<span class="cdc2-nota-atrasada">Atrasada</span>':''}</button>`;
   const tagCaso=f.casoNome?`<span class="cdc2-check-tag"> — ${esc(f.casoNome)}</span>`:'';
   const clicavel=f.casoNome
     ? ` data-caso="${esc(f.casoNome)}" onclick="irParaCasoDoFoco(this.dataset.caso)" style="cursor:pointer"`
@@ -4272,7 +4273,7 @@ function cdc2LinhaNota(c){
   return`
   <div class="cdc2-check-row" data-nota-id="${esc(f.id)}">
     <button type="button" class="cdc2-checkbox" title="Concluir lembrete" onclick="toggleFoco('${esc(f.id)}')"></button>
-    <div class="cdc2-check-texto"><div${clicavel}>${esc(f.text||'')}${tagCaso}</div>${marcar}</div>
+    <div class="cdc2-check-texto"><div${clicavel}>${escTxt(f.text)}${tagCaso}</div>${marcar}</div>
     <button type="button" class="cdc2-check-menu" title="Editar ou excluir" onclick="event.stopPropagation();abrirEditarAgenda('foco','${esc(f.id)}')"><i class="ti ti-dots-vertical"></i></button>
   </div>`;
 }
@@ -4945,18 +4946,48 @@ window.toggleFocoInput=function(){
     setTimeout(()=>document.getElementById('foco-input').focus(),50);
   }
 };
-window.addFoco=function(){
+function abrirNotaCompartilhada(){
+  const prefixo='#nova-nota?';
+  if(!location.hash.startsWith(prefixo))return;
+  const params=new URLSearchParams(location.hash.slice(prefixo.length));
+  const resp=params.get('para');
+  const texto=(params.get('texto')||'').replace(/\s+/g,' ').trim();
+  if(!DONOS_MESA.includes(resp)||!texto||texto.length>500)return;
+  const campo=document.getElementById('foco-input');
+  if(signatureProcessoId)signatureVoltar();
+  cdc2VerNotasAba(resp);
+  if(document.getElementById('foco-input-row').style.display==='none')toggleFocoInput();
+  document.getElementById('foco-caso').value='';
+  document.getElementById('foco-resp').value=resp;
+  document.getElementById('foco-urgente').checked=params.get('urgente')==='1';
+  const horario=params.get('quando')||'';
+  document.getElementById('foco-quando').value=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(horario)?horario:'';
+  campo.value=texto;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  campo.closest('.cdc2-card').scrollIntoView({block:'center'});
+}
+window.addFoco=async function(){
+  const botao=document.getElementById('foco-salvar');
   const v=document.getElementById('foco-input').value.trim();
-  if(!v)return;
+  if(!v||botao.disabled)return;
   const casoNome=document.getElementById('foco-caso').value||null;
   const resp=document.getElementById('foco-resp').value||null;
   const urgente=document.getElementById('foco-urgente').checked;
   // Data é opcional e só fica guardada no lembrete — desde que a Agenda
   // passou a mostrar só compromisso com data real, ela não entra mais lá.
   const quando=document.getElementById('foco-quando').value||null;
-  const arr=Array.isArray(focos)?[...focos]:Object.values(focos||{});
-  arr.push({id:gerarIdFoco(),text:v,done:false,casoNome,resp,urgente,quando});
-  set(focosRef,arr);
+  const nota={id:gerarIdFoco(),text:v,done:false,casoNome,resp,urgente,quando};
+  const erro=document.getElementById('foco-erro');
+  erro.textContent='';
+  botao.disabled=true;
+  try{
+    await runTransaction(focosRef,atuais=>[...(Array.isArray(atuais)?atuais:Object.values(atuais||{})),nota],{applyLocally:false});
+  }catch(_){
+    erro.textContent='Não foi possível salvar a nota. Tente novamente.';
+    return;
+  }finally{
+    botao.disabled=false;
+  }
   document.getElementById('foco-input').value='';
   document.getElementById('foco-resp').value=donoAtual();
   document.getElementById('foco-urgente').checked=false;
@@ -8854,7 +8885,7 @@ if(joaninhaInstancia.disponivel){
     }
     if(focosEnc.length){
       html+='<div class="joaninha-busca-grupo-label">Lembretes manuais</div>';
-      html+=focosEnc.map(f=>`<div class="joaninha-busca-item"><i class="ti ti-bolt"></i><span>${f.text}</span></div>`).join('');
+      html+=focosEnc.map(f=>`<div class="joaninha-busca-item"><i class="ti ti-bolt"></i><span>${escTxt(f.text)}</span></div>`).join('');
     }
     el.innerHTML=html;
   }
@@ -18322,6 +18353,8 @@ if(window.JoaninhaChat && window.JoaninhaProtocolo){
 }
 
 if(window.PRIME_SIGNATURE)signatureMontar();
+abrirNotaCompartilhada();
+window.addEventListener('hashchange',abrirNotaCompartilhada);
 </script>
 </body>
 </html>
