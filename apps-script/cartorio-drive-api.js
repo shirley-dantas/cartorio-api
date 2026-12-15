@@ -1415,7 +1415,17 @@ function autorizarDriveOperacional(acao, dados) {
   if (token.length > 8192 || !/^[A-Za-z0-9_.-]+$/.test(token)) return false;
   var d = firebaseIdentidadeOperacional(cfg, "lookup", { idToken: token });
   var conta = d && d.users && d.users[0];
-  return !!conta && !conta.disabled && cfg.autorizados.indexOf(conta.localId) !== -1;
+  if (!conta || conta.disabled || cfg.autorizados.indexOf(conta.localId) === -1) return false;
+  var opcoes = { muteHttpExceptions: true, followRedirects: false };
+  var modo = UrlFetchApp.fetch(firebaseUrlOperacional("/painel-operacional/restrito", token), opcoes);
+  var codigo = modo.getResponseCode();
+  if (codigo === 401 || codigo === 403) return true; // regras anteriores à implantação
+  if (codigo !== 200) return false;
+  if (JSON.parse(modo.getContentText()) !== true) return true;
+  var resposta = UrlFetchApp.fetch(firebaseUrlOperacional("/painel-operacional/equipe/" + conta.localId, token), opcoes);
+  if (resposta.getResponseCode() !== 200) return false;
+  var papel = JSON.parse(resposta.getContentText());
+  return papel === "shirley" || papel === "grazi";
 }
 
 function firebaseTokenOperacional(cfg) {

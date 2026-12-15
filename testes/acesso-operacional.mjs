@@ -41,6 +41,7 @@ test('Firebase do bot reutiliza a sessão e não repete gravação que o banco r
 
 test('A Vercel só libera as operações da equipe para os dois UIDs autorizados', async () => {
   const acesso = criarAcessoOperacional({ env, fetcher: async (url, req) => {
+    if (url.includes('/painel-operacional/restrito.json')) return Response.json(false);
     assert.match(url, /accounts:lookup/);
     const { idToken } = JSON.parse(req.body);
     return Response.json({ users: [{ localId: idToken }] });

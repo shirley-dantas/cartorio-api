@@ -2930,6 +2930,16 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
 </div>
 
 <!-- Modal Identidade -->
+<dialog id="acesso-operacional" class="prime-tarefa-dialogo" aria-labelledby="acesso-operacional-titulo">
+  <h2 id="acesso-operacional-titulo">Entrar no painel</h2>
+  <p id="acesso-operacional-estado" role="status">Verificando acesso…</p>
+  <form id="acesso-operacional-form" hidden>
+    <label>E-mail <input name="email" type="email" autocomplete="username" required></label>
+    <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
+    <button class="cx-btn" type="submit">Entrar</button>
+  </form>
+  <button class="cx-btn" type="button" id="acesso-operacional-trocar" hidden>Usar outra conta</button>
+</dialog>
 <div class="modal-overlay" id="modal-identidade">
   <div class="modal-box" style="max-width:380px">
     <div class="modal-title">Quem está usando o painel?</div>
@@ -3253,6 +3263,7 @@ if(window.pdfjsLib)window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.js
 <script src="lib/joaninha-chat.js"></script>
 <link rel="stylesheet" href="lib/central-prime-painel.css">
 <script type="module">
+import {criarAcessoDoPainel} from './lib/painel-acesso-operacional.js';
 import {iniciarCentralPrime} from './lib/central-prime-painel.js';
 import {fontesCapa} from './lib/capa-fontes.js';
 import {iniciarFraseDoDia} from './lib/frase-do-dia-cliente.js';
@@ -3286,6 +3297,58 @@ const db = getDatabase(app);
 const storage = getStorage(app);
 window._db = db;
 window._fbUtils = { ref, update };
+const dialogoAcesso=document.getElementById('acesso-operacional');
+const formAcesso=document.getElementById('acesso-operacional-form');
+const estadoAcesso=document.getElementById('acesso-operacional-estado');
+const trocarAcesso=document.getElementById('acesso-operacional-trocar');
+let nomeOperacional='';
+const acessoPainel=criarAcessoDoPainel({
+  observarBanco:(caminho,ok,erro)=>onValue(ref(db,caminho),snap=>ok(snap.val()),erro),
+  observarAuth:receber=>onAuthStateChanged(auth,receber),
+  mostrar:({situacao,nome})=>{
+    if(situacao==='aberto'||situacao==='liberado'){
+      if(nome&&nome!==nomeOperacional){
+        nomeOperacional=nome;
+        window.definirIdentidade(nome);
+      }
+      if(dialogoAcesso.open)dialogoAcesso.close();
+      return;
+    }
+    formAcesso.hidden=situacao!=='login';
+    trocarAcesso.hidden=situacao!=='recusado';
+    estadoAcesso.textContent={
+      verificando:'Verificando acesso…',
+      login:'Entre com sua conta do painel.',
+      recusado:'Esta conta não tem acesso ao painel operacional.'
+    }[situacao];
+    if(!dialogoAcesso.open)dialogoAcesso.showModal();
+  },
+  recarregar:()=>location.reload()
+});
+dialogoAcesso.addEventListener('cancel',evento=>evento.preventDefault());
+formAcesso.addEventListener('submit',async evento=>{
+  evento.preventDefault();
+  const botao=formAcesso.querySelector('button');
+  botao.disabled=true;
+  try{
+    await signInWithEmailAndPassword(auth,formAcesso.elements.email.value.trim(),formAcesso.elements.senha.value);
+  }catch{
+    estadoAcesso.textContent='Confira o e-mail e a senha da sua conta.';
+  }finally{
+    formAcesso.elements.senha.value='';
+    botao.disabled=false;
+  }
+});
+trocarAcesso.onclick=()=>signOut(auth);
+window.trocarIdentidadePainel=function(){
+  if(acessoPainel.restrito())return signOut(auth);
+  localStorage.removeItem('painel_usuario');
+  location.reload();
+};
+function ouvirPainel(referencia,receber,erro){
+  acessoPainel.observar(()=>onValue(referencia,receber,erro||(()=>{})));
+}
+
 
 const GAS_URL='https://script.google.com/macros/s/AKfycbz6NoiizP5ThvPWZ1ZZ_HAvJworawPrmfzCAXyCfY2n9oB8Qx4oFfYw0trGgm5liXHY/exec';
 // As ações internas recebem o token da sessão. As páginas dos clientes
@@ -3563,16 +3626,16 @@ const resolucoesCentralRef=ref(db,'resolucoesCentral');
 // mostrar semanas vazias como se nada tivesse acontecido nelas. Gravada uma
 // única vez, no primeiro carregamento depois desta versão entrar no ar.
 let historicoDesde=null;
-onValue(ref(db,'meta/historicoDesde'),(snap)=>{
+ouvirPainel(ref(db,'meta/historicoDesde'),(snap)=>{
   const v=snap.val();
   if(v){historicoDesde=v;return;}
   historicoDesde=isoHoje();
   set(ref(db,'meta/historicoDesde'),historicoDesde);
 });
 
-onValue(casosRef,(snap)=>{
+ouvirPainel(casosRef,(snap)=>{
   const data=snap.val();
-  if(!data&&!inicializado){
+  if(!data&&!inicializado&&!acessoPainel.restrito()){
     // Primeira vez — popular com dados default
     defaultCasos.forEach(c=>{
       const nr=push(casosRef);
@@ -3606,7 +3669,7 @@ onValue(casosRef,(snap)=>{
   setSyncStatus(true);
 },()=>setSyncStatus(false));
 
-onValue(focosRef,(snap)=>{
+ouvirPainel(focosRef,(snap)=>{
   const val=snap.val()||[];
   const arr=Array.isArray(val)?val:Object.values(val);
   if(arr.some(f=>f&&!f.id)){
@@ -3623,7 +3686,7 @@ onValue(focosRef,(snap)=>{
 });
 
 let resolucoesCentral={};
-onValue(resolucoesCentralRef,(snap)=>{
+ouvirPainel(resolucoesCentralRef,(snap)=>{
   resolucoesCentral=snap.val()||{};
   renderCentralComando();
 });
@@ -5016,6 +5079,7 @@ let saudacaoMontada=false;
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const DIAS_SEMANA=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
 window.definirIdentidade=function(nome){
+  if(acessoPainel.restrito()&&nome!==nomeOperacional)return;
   localStorage.setItem('painel_usuario',nome);
   document.getElementById('modal-identidade').classList.remove('open');
   montarSaudacao(true);
@@ -6257,7 +6321,7 @@ function signatureMontar(){
   document.getElementById('sidebar-mais-toggle').before(fim);
   const titulo=document.createElement('h2');titulo.className='signature-lista-titulo';titulo.textContent='Casos';document.getElementById('view-casos').prepend(titulo);
   const fin=document.createElement('section');fin.id='signature-financeiro';fin.className='signature-financeiro';document.querySelector('.central-nova').append(fin);
-  const dialog=document.createElement('dialog');dialog.id='signature-config';dialog.innerHTML=`<form method="dialog"><button class="cx-btn" aria-label="Fechar configurações">Fechar</button></form><h2>Configurações</h2><button class="cx-btn" onclick="this.closest('dialog').close();abrirRegrasMinuta()">Regras de minuta</button><button class="cx-btn" onclick="this.closest('dialog').close();localStorage.removeItem('painel_usuario');location.reload()">Trocar identificação</button>`;document.body.append(dialog);
+  const dialog=document.createElement('dialog');dialog.id='signature-config';dialog.innerHTML=`<form method="dialog"><button class="cx-btn" aria-label="Fechar configurações">Fechar</button></form><h2>Configurações</h2><button class="cx-btn" onclick="this.closest('dialog').close();abrirRegrasMinuta()">Regras de minuta</button><button class="cx-btn" onclick="this.closest('dialog').close();trocarIdentidadePainel()">Trocar identificação</button>`;document.body.append(dialog);
   const menu=document.createElement('details');menu.id='signature-menu';menu.className='signature-menu-mobile';menu.innerHTML='<summary>☰ Menu do painel</summary>';const links=document.createElement('div');menu.append(links);document.querySelector('.container').prepend(menu);
   // Duplicar o botão Rede no celular exige a MESMA decisão de autorização.
   const atualizarMenu=()=>{
@@ -8905,7 +8969,7 @@ if(joaninhaInstancia.disponivel){
 
   // ── lembretes (novo nó no Firebase, aviso enquanto a aba estiver aberta) ──
   let lembretes={};
-  onValue(ref(db,'lembretes'),(snap)=>{
+  ouvirPainel(ref(db,'lembretes'),(snap)=>{
     lembretes=snap.val()||{};
     if(painelAberto&&document.getElementById('joaninha-tab-lembrete').style.display!=='none')renderLembretes();
   });
@@ -17278,7 +17342,7 @@ onValue(ref(db, 'base-regras'), snap => {
 }, () => {});
 
 // A caixa de entrada do WhatsApp: sem login, como /casos — quem escreve nela é o Apps Script, por REST.
-onValue(ref(db, 'entrada'), snap => window.entradaDefinir(snap.val()), () => {});
+ouvirPainel(ref(db, 'entrada'), snap => window.entradaDefinir(snap.val()), () => {});
 
 // Exposto porque os manipuladores em linha do modal chamam por nome, e é por
 // ele que o teste redesenha depois de mexer no banco de mentira.
@@ -18365,6 +18429,7 @@ const renderCasosComJoaninha=renderCasos;
 renderCasos=function(){renderCasosComJoaninha();centralPrime.renderizar();};
 
 if(window.PRIME_SIGNATURE)signatureMontar();
+acessoPainel.iniciar();
 </script>
 </body>
 </html>

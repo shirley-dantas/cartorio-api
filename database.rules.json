@@ -7,11 +7,9 @@
     // responde nos caminhos listados aqui — o que não está nesta lista é
     // negado por padrão, inclusive caminho novo criado por engano.
     //
-    // O painel operacional continua sem login de propósito: o bot do
-    // WhatsApp (api/salvar-caso.js) e o Apps Script das minutas escrevem
-    // por REST, sem conta nenhuma. Fechar /casos hoje derrubaria os dois.
-    // Para fechar também esses caminhos é preciso dar uma conta de serviço
-    // aos dois — está anotado no FIREBASE.md.
+    // A transição do painel operacional usa /painel-operacional/restrito.
+    // Só o administrador do banco pode registrar perfis e mudar esse valor.
+    // Ative após ensaiar as contas técnicas do WhatsApp e do Apps Script.
     //
     // O /financeiro é outra história: só o painel escreve nele, então ele
     // exige conta e senha, e só de quem estiver em /acesso.
@@ -34,6 +32,17 @@
     "central-prime": {
       ".read": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true",
       ".write": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true"
+    },
+
+    // Perfis administrativos, separados do Financeiro. Os clientes podem
+    // ler a modalidade e consultar exclusivamente o próprio perfil.
+    "painel-operacional": {
+      "restrito": { ".read": true },
+      "equipe": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || root.child('central-prime-servico').child(auth.uid).val() === true || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true)"
+        }
+      }
     },
 
     // ── O dinheiro ──
@@ -94,34 +103,49 @@
       ".write": "auth != null && root.child('acesso').child(auth.uid).child('dono').val() === true"
     },
 
-    // ── Painel operacional (segue aberto — ver o aviso lá em cima) ──
-    "casos":                 { ".read": true, ".write": true },
-    // A caixa de entrada do WhatsApp: o Apps Script grava os arquivos que chegaram no número do cartório (por REST, sem conta)
-    // e o painel lê e apaga. Só nomes, telefones e o link do arquivo na pasta de espera do Drive.
-    "entrada":               { ".read": true, ".write": true },
-
-    // ── Os links de envio de documentos (enviar.html) ──
-    // /pedidos/{código}: o painel grava o pedido (o que a pessoa deve enviar) e
-    // a página do cliente lê. O código é aleatório (24+ caracteres) e é a única
-    // chave: por isso NÃO há leitura em /pedidos inteiro — só do filho, por quem
-    // já tem o código. Quem recebe os arquivos é o Apps Script, que confere o
-    // código aqui antes de aceitar qualquer coisa.
+    // ── Casos, entrada e operação da equipe ──
+    // Os clientes preservam a leitura com seu código. A validação do código
+    // no Apps Script precede cada alteração do cliente.
+    "casos": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true || root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true || root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))"
+    },
+    "entrada": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))"
+    },
     "pedidos": {
-      "$codigo": { ".read": true, ".write": true }
+      "$codigo": {
+        ".read": true,
+        ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))"
+      }
     },
-
-    // ── Os links de pagamento (pagar.html) ──
-    // /cobrancas/{código}: o painel grava a cobrança (valores, recibo, boleto, orçamento) e a página do
-    // cliente lê; o Apps Script grava os comprovantes por REST. Mesma regra de /pedidos: o código é
-    // aleatório e é a única chave, então não há leitura em /cobrancas inteiro — só do filho.
     "cobrancas": {
-      "$codigo": { ".read": true, ".write": true }
+      "$codigo": {
+        ".read": true,
+        ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))"
+      }
     },
-    "focos":                 { ".read": true, ".write": true },
-    "resolucoesCentral":     { ".read": true, ".write": true },
-    "lembretes":             { ".read": true, ".write": true },
-    "meta":                  { ".read": true, ".write": true },
-    "joaninha_perguntas":    { ".read": true, ".write": true },
+    "focos": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))"
+    },
+    "resolucoesCentral": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))"
+    },
+    "lembretes": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))"
+    },
+    "meta": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))"
+    },
+    "joaninha_perguntas": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi')))"
+    },
 
     // ── O Radar Jurídico e a Base de Regras ──
     // Norma publicada é informação pública: aqui não mora nome, CPF nem valor
@@ -168,19 +192,34 @@
     "itcmd-dicar-tabela":    { ".read": true, ".write": true },
     "itcmd-dicar":           { ".read": true, ".write": true },
 
-    // ── Minutas (Apps Script) ──
-    "jobs":                  { ".read": true, ".write": true },
-    "modelos":               { ".read": true, ".write": true },
-    // Estado provisório de uma minuta em geração, entre uma rodada e a
-    // próxima (ver agendarContinuacaoMinuta/continuarGeracaoMinuta no Apps
-    // Script) — some assim que a rodada seguinte lê e apaga. Mesma tranca
-    // aberta de /jobs, pelo mesmo motivo: só o Apps Script escreve aqui.
-    "geracao-estado":        { ".read": true, ".write": true },
-
-    // ── Bot do WhatsApp (api/salvar-caso.js) ──
-    "sessao_ativa":          { ".read": true, ".write": true },
-    "bot_ultimo_envio":      { ".read": true, ".write": true },
-    "mensagens_processadas": { ".read": true, ".write": true },
-    "log_webhook":           { ".read": true, ".write": true }
+    // ── Minutas e estado do WhatsApp ──
+    "jobs": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))"
+    },
+    "modelos": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))"
+    },
+    "geracao-estado": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && ((root.child('painel-operacional/equipe').child(auth.uid).val() === 'shirley' || root.child('painel-operacional/equipe').child(auth.uid).val() === 'grazi') || root.child('painel-operacional/servicos').child(auth.uid).child('appsScript').val() === true))"
+    },
+    "sessao_ativa": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))"
+    },
+    "bot_ultimo_envio": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))"
+    },
+    "mensagens_processadas": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))"
+    },
+    "log_webhook": {
+      ".read": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))",
+      ".write": "root.child('painel-operacional/restrito').val() !== true || (auth != null && (root.child('painel-operacional/servicos').child(auth.uid).child('whatsapp').val() === true))"
+    }
   }
 }

@@ -40,6 +40,7 @@ function ambiente() {
     }
     if (url.pathname.endsWith(':signInWithPassword')) return json({ idToken: 'token_tecnico_ficticio', expiresIn: '3600' });
     const token = url.searchParams.get('auth');
+    if (url.pathname === '/painel-operacional/restrito.json') return json(false);
     if (url.pathname === '/acesso/' + SHIRLEY + '.json') return json({ dono: true });
     if (url.pathname === '/acesso/' + GRAZI + '.json') return json({ nome: 'Conta de teste' });
     assert.equal(url.pathname, '/central-prime.json');
