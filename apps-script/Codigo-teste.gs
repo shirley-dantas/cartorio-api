@@ -183,7 +183,7 @@ function _criarMinutaDocInterno(dados) {
 
   return {
     url: "https://docs.google.com/document/d/" + docId + "/edit",
-    folderUrl: pastaCliente.getUrl(),
+    folderUrl: "https://drive.google.com/drive/folders/" + pastaCliente.getId(),
     nome: nomeDoc
   };
 }
@@ -243,4 +243,3 @@ function inserirParagrafoFormatado(body, textoMd, tipoHeading) {
 
   return para;
 }
-
