@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "acesso": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('central-prime-servico').child(auth.uid).val() === true && data.child('dono').val() === true))"
+      }
+    },
+    "casos": {
+      ".read": "auth != null && root.child('acesso').child(auth.uid).exists()",
+      "inventario-ficticio-alfa": {
+        ".read": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true",
+        "docUrl": {
+          ".write": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true",
+          ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\/docs[.]google[.]com\\/document\\/d\\/[a-zA-Z0-9_-]+\\/edit$/)"
+        },
+        "driveUrl": {
+          ".write": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true",
+          ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\/drive[.]google[.]com\\/drive\\/folders\\/[a-zA-Z0-9_-]+$/)"
+        }
+      }
+    },
+    "jobs": {
+      "ensaio-drive-inventario-alfa": {
+        ".read": "auth != null && (root.child('acesso').child(auth.uid).exists() || root.child('central-prime-servico').child(auth.uid).val() === true)",
+        ".write": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true"
+      }
+    },
+    "central-prime": {
+      ".read": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('central-prime-servico').child(auth.uid).val() === true"
+    }
+  }
+}
