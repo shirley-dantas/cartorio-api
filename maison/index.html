@@ -1055,7 +1055,7 @@ async function livresImagem(grupos,dia){
         y+=62});
       y+=34;const fim=y;f(()=>{c.strokeStyle='#E9E1D2';c.lineWidth=2;c.beginPath();c.roundRect(P,ini,W-2*P,fim-ini,28);c.stroke()});y+=28});
     y+=10;const rodY=y;y+=150;
-    f(()=>{c.fillStyle='#262220';c.fillRect(0,rodY,W,150);c.fillStyle='#D4B45E';c.font='700 34px '+SANS;c.fillText('Agende pelo link, sem conversa:',P,rodY+60);c.fillStyle='#F1E9D4';c.font='28px '+SANS;c.fillText(origemPublica().replace('https://','')+'/p',P,rodY+108)});
+    f(()=>{c.fillStyle='#262220';c.fillRect(0,rodY,W,150);c.fillStyle='#D4B45E';c.font='700 34px '+SANS;c.fillText('Para agendar, é só acessar:',P,rodY+60);c.fillStyle='#F1E9D4';c.font='28px '+SANS;c.fillText(origemPublica().replace('https://','')+'/p',P,rodY+108)});
     return y};
   // duas passadas: a primeira só mede a altura, a segunda pinta (mesmo jeito da via do cliente no cartório)
   const altura=desenhar(document.createElement('canvas').getContext('2d'),true);
@@ -1862,7 +1862,7 @@ function vComissoes(){
       return `<div class="box"><h2>Laís</h2><div class="lbl">Aluga a sala às segundas-feiras</div>
        <div class="stat" style="margin:10px 0">${brl(500)}<span class="small muted" style="font-weight:400"> /mês</span></div>
        <p class="small muted" style="margin-bottom:10px">Inclui insumos e limpeza. Ela fica com 100% do que cobra das clientes — ${r.length} atendimento(s) neste período, ${brl(tot)} faturados por ela.</p>
-       ${pagoRent?'<span class="tag ok">Aluguel pago</span>':'<button class="btn p" data-payrent="lais">Marcar aluguel como pago</button>'}
+       ${pagoRent?'<span class="tag ok">Aluguel pago</span> <button class="btn sm" data-unpayrent="lais">Desfazer</button>':'<button class="btn p" data-payrent="lais">Marcar aluguel como pago</button>'}
        <button class="btn" data-det="lais" style="margin-left:6px">Ver atendimentos</button></div>`;
     }
     const r=m.filter(h=>h.pro===p),tot=r.reduce((s,h)=>s+(h.valor||0),0),com=r.reduce((s,h)=>s+comVal(h),0),pago=C.pagamentos[qzChave(p)];
@@ -1871,11 +1871,11 @@ function vComissoes(){
     return `<div class="box"><h2>${PEOPLE[p].n}</h2><div class="lbl">${r.length} atendimentos · ${brl(tot)} faturados · comissão de ${pct}%</div>
      <div class="small muted" style="margin-top:8px">Comissão do período: <b>${brl(com)}</b></div>
      ${(()=>{const e=comResumo(p,q);return e.agN?`<div class="small muted">Estimativa do mês: <b>${brl(e.estCom)}</b> <span style="opacity:.8">(já feito ${brl(e.total)} + ${e.agN} agendado${e.agN>1?'s':''} ${brl(Math.round(e.agVal*e.pct)/100)})</span></div>`:''})()}
-     ${adv.length?`<div class="small" style="margin-top:6px"><b>Adiantamentos já pagos: −${brl(advTot)}</b>${adv.map(a=>`<div class="muted">${fd(a.data)} · ${brl(a.valor)}${a.obs?' · '+esc(a.obs):''} <a href="#" data-advx="${a.id}" style="color:var(--warn)">cancelar</a></div>`).join('')}</div>`:''}
+     ${adv.length?`<div class="small" style="margin-top:6px"><b>Adiantamentos já pagos: −${brl(advTot)}</b>${adv.map(a=>`<div class="muted">${fd(a.data)} · ${brl(a.valor)}${a.obs?' · '+esc(a.obs):''} <a href="#" data-advedit="${a.id}">editar</a> · <a href="#" data-advx="${a.id}" style="color:var(--warn)">cancelar</a></div>`).join('')}</div>`:''}
      <div class="lbl" style="margin-top:10px">${pago?'Pago':'Falta pagar em '+pagoData}</div>
      <div class="stat" style="margin:2px 0 10px">${brl(Math.max(falta,0))}</div>
      ${falta<0?`<div class="alert">Os adiantamentos passaram a comissão em ${brl(-falta)}.</div>`:''}
-     <div class="com-acoes">${pago?'<span class="tag ok">Pago</span>':`<button class="btn p" data-pay="${p}">Marcar como pago</button>`}
+     <div class="com-acoes">${pago?`<span class="tag ok">Pago</span><button class="btn" data-unpay="${p}">Desfazer pagamento</button>`:`<button class="btn p" data-pay="${p}">Marcar como pago</button>`}
      <button class="btn" data-adv="${p}">Adiantamento</button>
      <button class="btn" data-det="${p}">Ver detalhes</button></div></div>`;
   }).join('')}</div>
@@ -1896,6 +1896,15 @@ function detCom(p){const r=periodRecs().filter(h=>h.pro===p),q=qzVista(),tot=r.r
   dlg.querySelectorAll('[data-comat]').forEach(i=>i.onchange=async()=>{const id=i.dataset.comat,v=i.value.trim();
     const ok=await grava(()=>v===''?DB.del('admin/config/comAtend/'+id):DB.set('admin/config/comAtend/'+id,Math.min(100,Math.max(0,+v||0))),'Percentual do atendimento salvo');
     if(ok)detCom(p)})}
+function dlgEditarAdiant(id){const a=arr(C.adiantamentos).find(x=>x.id===id);if(!a)return;
+  openDlg('Editar adiantamento · '+(PEOPLE[a.pro]?.n||a.pro),`<label class="f">Valor pago (R$)<input type="number" id="ea-v" min="0" step="0.01" inputmode="decimal" value="${+a.valor||''}"></label>
+  <label class="f">Data em que pagou<input type="date" id="ea-d" value="${esc(a.data||'')}"></label>
+  <label class="f">Observação (opcional)<input id="ea-o" maxlength="120" value="${esc(a.obs||'')}"></label>
+  <button class="btn p" id="ea-s">Salvar alterações</button>`);
+  document.getElementById('ea-s').onclick=async()=>{const v=+document.getElementById('ea-v').value,d=document.getElementById('ea-d').value;
+    if(!(v>0)){toast('Informe o valor pago');return}if(!d){toast('Informe a data');return}
+    const o=document.getElementById('ea-o').value.trim();
+    if(await grava(()=>DB.upd('admin/adiantamentos/'+id,{valor:Math.round(v*100)/100,data:d,obs:o||null}),'Adiantamento atualizado'))closeDlg()}}
 function dlgAdiant(p){
   openDlg('Adiantamento · '+PEOPLE[p].n,`<p class="small muted">Registre o que já foi pago antes do fechamento. Ele é descontado da comissão do período e fica separado, para não dar confusão no dia do pagamento.</p>
   <label class="f">Valor pago (R$)<input type="number" id="ad-v" min="0" step="0.01" inputmode="decimal"></label>
@@ -2337,10 +2346,13 @@ function render(){
   main.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>msgDlg(b.dataset.msg,b.dataset.c));
   main.querySelectorAll('[data-cli]').forEach(b=>b.onclick=()=>ficha(b.dataset.cli));
   main.querySelectorAll('[data-comnav]').forEach(b=>b.onclick=e=>{e.preventDefault();S.comOff=Math.min(0,(S.comOff||0)+(+b.dataset.comnav));render()});
+  main.querySelectorAll('[data-unpay]').forEach(b=>b.onclick=()=>{const p=b.dataset.unpay;if(confirm('Desfazer o pagamento de '+(PEOPLE[p]?.n||p)+' neste período? A comissão volta para "Falta pagar".'))grava(()=>DB.del('admin/pagamentos/'+qzChave(p)),'Pagamento desfeito')});
+  main.querySelectorAll('[data-unpayrent]').forEach(b=>b.onclick=()=>{if(confirm('Desfazer o aluguel pago neste período?'))grava(()=>DB.del('admin/pagamentos/'+qzChave('lais_aluguel')),'Aluguel voltou para "a pagar"')});
   main.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>grava(()=>DB.set('admin/pagamentos/'+qzChave(b.dataset.pay),true),'Comissão marcada como paga'));
   main.querySelectorAll('[data-finmes]').forEach(b=>b.onclick=()=>{const n=+b.dataset.finmes,atual=iso(TODAY).slice(0,7);
     if(n===0){S.finMes=null}else{const [y,m]=finMes().split('-').map(Number),x=new Date(y,m-1+n,1,12),k=iso(x).slice(0,7);S.finMes=k>=atual?null:k}render()});
   main.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>dlgAdiant(b.dataset.adv));
+  main.querySelectorAll('[data-advedit]').forEach(a=>a.onclick=e=>{e.preventDefault();dlgEditarAdiant(a.dataset.advedit)});
   main.querySelectorAll('[data-advx]').forEach(a=>a.onclick=e=>{e.preventDefault();if(confirm('Cancelar este adiantamento? Ele deixa de ser descontado, mas continua guardado.'))grava(()=>DB.upd('admin/adiantamentos/'+a.dataset.advx,{cancelado:true,canceladoPor:S.user.nome}),'Adiantamento cancelado')});
   main.querySelectorAll('[data-compct]').forEach(i=>i.onchange=()=>grava(()=>DB.set('admin/config/comPct/'+i.dataset.compct,Math.min(100,Math.max(0,+i.value||0))),'Percentual salvo'));
   const cc=document.getElementById('com-ciclo');if(cc)cc.onchange=()=>grava(()=>DB.set('admin/config/comCiclo',cc.value),'Fechamento alterado');

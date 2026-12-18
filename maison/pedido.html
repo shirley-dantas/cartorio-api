@@ -127,7 +127,7 @@ async function entrar(){
   const app=initializeApp(firebaseConfig);await signInAnonymously(getAuth(app));db=getDatabase(app);return db}
 
 function formulario(){
-  tela.innerHTML=`<h1>Agende o seu horário</h1><div class="sub">Escolha o dia e o horário livre: já fica marcado, sem conversa.</div>
+  tela.innerHTML=`<h1>Agende o seu horário</h1><div class="sub">Escolha o dia e o horário livre: o seu horário já fica reservado.</div>
   <div class="box">
    <div class="sec" style="margin-top:0">Onde você quer ser atendida?</div>
    <div class="un" id="uns">${Object.entries(UN).map(([k,u])=>`<label><input type="radio" name="un" value="${k}"><b>${u.n}</b><span>${u.s} · ${u.diasTxt}</span></label>`).join('')}</div>
